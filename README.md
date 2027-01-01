@@ -29,11 +29,12 @@ triggers Flutter hot reload.
 While both values are empty, nothing is saved online and the app works as a
 preview. With them, registering saves:
 
-- Teachers: the profile with area and city in `teachers`, and email, mobile
-  number, and full home address apart in
+- Teachers: the profile with area and city in `teachers`, and mobile
+  number apart in
   `teacher_contacts`, which only that teacher and the project's owner can read.
-  A student gets the mobile number and address after the demo fee is paid (see
-  below). Teachers must give an area, an address, and a location.
+  A student gets the mobile number after the demo fee is paid (see
+  below). Teachers must give an area and a location. The areas to
+  choose from are in `lib/city_areas.dart`; people can type one that is missing.
 - Students: name, mobile number, country, and approximate location in `students`,
   which only that student and the project's owner can read.
 
@@ -41,15 +42,18 @@ Locations are rounded to about 1 km. New and changed teacher profiles are
 `pending`. Students see a teacher only after the owner sets `status` to
 `approved` in the Table Editor.
 
-Booking a demo adds a `pending` row to `demo_payments`. The payment in the app is
+When a student taps Book on a real teacher, `demo_payments` gets a `selected` row with the
+student, the teacher, and online or offline. Paying makes it `pending`. Sample teachers
+are not in the database, so choosing them saves nothing. The payment in the app is
 simulated, so it does not unlock a real number. Set the row's `status` to `paid`
 in the Table Editor once the money has arrived; the student then sees that
-teacher's mobile number and home address. Later the payment provider should do this from a server,
+teacher's mobile number. Later the payment provider should do this from a server,
 never the app. `refunded` locks the number again.
 
-Not saved yet: passwords, photos, videos, documents, IDs, chats, and payments.
-Each device has its own user without a password, so people cannot sign in on
-another device. Mobile numbers are not verified until real text messages are
+Not saved yet: passwords, photos, videos, documents, IDs, and chats.
+Each device has its own user without a password. Log in opens the last account
+saved on that device, after a code to its number, and never one from another
+device. A new number on a device gets a new account. Mobile numbers are not verified until real text messages are
 connected. Free projects pause after a week without use.
 
 ## Current preview
@@ -58,22 +62,25 @@ The app is for every kind of teacher and learner, from young children to senior
 citizens. On the front page, people choose to learn or teach, and see the types of
 subjects. Registration is short. Students fill in one page with their name
 and mobile number, pay no registration fee, allow their location in a window,
-and then see the teachers. Teachers have four: account, teaching, photo, video and ID with
-the mobile number, and payment. Teachers can add a text about themselves,
-achievements, and more preferences after registering. Email and password are
-collected only for teacher accounts.
+and then see the teachers. Teachers have four: account with the
+mobile number, teaching, photo, video and ID, and payment. Teachers can add a text about themselves,
+achievements, and more preferences after registering. A password is
+collected only for teacher accounts, and is not used yet. The first page of both
+roles has Sign up and Log in. Log in on the front page finds either kind of account.
 People can register from any country or region in `lib/countries.dart`, which
 sets the calling code, the nearest-city list, and the currency of a teacher's
-monthly fee. At the end of the form, students and teachers must verify
+monthly fee. On the first page, students and teachers must verify
 their mobile number with a 6-digit code, which they enter in a pop-up window.
-On the same page, teachers add an ID proof: Aadhaar with the first 8 digits hidden, or
+On their third page, teachers add an ID proof: Aadhaar with the first 8 digits hidden, or
 another government ID. Students are not asked for one. The preview does not
-upload, save, or check it. After the number, teachers see the registration payment, which is simulated. The preview sends no text messages: it shows a
+upload, save, or check it. After it, teachers see the registration payment, which is simulated. The preview sends no text messages: it shows a
 demo code on screen, which does not prove that the number belongs to the user.
 Before launch, replace `DemoPhoneVerifier` in `lib/phone_verifier.dart` with one
 that sends and checks codes on a server through an SMS provider.
-The registration form is saved on the user's device as they type and comes back
-after a reload, once they choose the same role on the front page, for up to 30 days or until they clear it. Passwords,
+The registration form is saved on the user's device as they type. In a browser it comes back
+after a reload, once they choose the same role on the front page, for up to 30 days or until they clear it.
+The phone app starts with an empty form after the user closes it, and restores the
+form only if the phone closed the app by itself to free memory. Passwords,
 verification codes, exact coordinates, and uploaded files are never saved.
 Role-specific preview terms are presented for acceptance; they are draft text
 and should be reviewed and replaced with official terms before public launch.
@@ -86,7 +93,7 @@ appear under "More skills".
 
 Teacher onboarding includes a video of up to 1 minute, selected from the device or recorded with
 the camera, PDF documents, a passport-size photo, subject preferences, preferred
-teaching languages (a searchable list), teaching preferences (place, class size, times, extra help), selectable classes (school, music, art, sports and more), skill levels and age groups, an
+teaching languages (a searchable list), teaching preferences (place, class size, times, extra help), selectable classes for school subjects (other teachers get classes that match their subjects), an
 expected monthly fee, and current location. Students can select a nearby search
 radius (20 km by default) or include teachers at any distance. Results show the nearest or the most
 experienced teachers first. Experience is what teachers enter themselves. Exact
@@ -99,8 +106,8 @@ fictional demo assets; the PDF is not a real identity or teaching credential.
 
 Students can open a teacher's basic profile and play the introductory video
 inside the app. Emails, documents, and the video's file name are never part of
-what students see. They see the area and city, but the mobile number and full
-address appear only after the demo fee is paid; sample teachers have neither. `lib/contact_details.dart` stops teachers from
+what students see. They see the area and city, but the mobile number
+appears only after the demo fee is paid; sample teachers have none. `lib/contact_details.dart` stops teachers from
 typing phone numbers, emails, or links into their profile text. It cannot check
 photos or videos, or numbers written in words, so those need review before a
 profile goes public.
@@ -124,11 +131,11 @@ prototype only: no real payment is processed. Teachers enter an expected
 monthly fee, which students can see on their profiles; the monthly fee is
 informational and is not collected by this preview. Selected files
 are not uploaded to a server. Without Supabase, teacher profiles are shared only
-within the current app session and reset when the app reloads. Location access is requested only when the user taps the location
-button. If it is blocked or unavailable, users can choose their nearest city from a
+within the current app session and reset when the app reloads. Location access is requested only when the user taps Allow location
+in a window. If it is blocked or unavailable, users can choose their nearest city from a
 list instead, and distances are then measured from that city's centre. Students
 are asked in a window after their mobile number is verified; teachers are asked
-on their teaching page. People can type to search the city list. The planned registration fee, for teachers only, is ₹99 for the first 999
+after their teaching page. People can type to search the city list. The planned registration fee, for teachers only, is ₹99 for the first 999
 teachers, and ₹199 after that; a backend must track eligibility and a
 payment provider must be connected before any fee can be collected.
 

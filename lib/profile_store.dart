@@ -79,34 +79,51 @@ class TeacherRecord {
       };
 }
 
-/// How to reach someone. Other users never see it, except a teacher's phone and
-/// address, which a student sees once the demo fee is paid.
+/// How to reach someone. Other users never see it, except a teacher's
+/// phone, which a student sees once the demo fee is paid.
 class PrivateContact {
   const PrivateContact({
     required this.phone,
     required this.country,
-    this.email,
-    this.address,
   });
 
   final String phone;
   final String country;
-
-  /// Only teachers give an email address.
-  final String? email;
-
-  /// Only teachers give a home address.
-  final String? address;
 }
 
 /// What a student gets about a teacher once the demo fee is paid.
 class TeacherContact {
-  const TeacherContact({required this.phone, required this.address});
+  const TeacherContact({required this.phone});
 
   final String phone;
+}
 
-  /// Empty for teachers from before it was asked.
-  final String address;
+/// A student's own saved details, for logging in again.
+class SavedStudent {
+  const SavedStudent({
+    required this.name,
+    required this.country,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  final String name;
+  final String country;
+  final double latitude;
+  final double longitude;
+}
+
+/// A teacher's own saved profile, for logging in again.
+class SavedTeacher {
+  const SavedTeacher({
+    required this.profile,
+    required this.contact,
+    required this.isApproved,
+  });
+
+  final TeacherRecord profile;
+  final PrivateContact contact;
+  final bool isApproved;
 }
 
 /// Rounds a coordinate to about 1 km, so an exact place never leaves the phone.
@@ -116,6 +133,9 @@ double approximate(double coordinate) =>
 /// Keeps the profiles that people register.
 abstract interface class ProfileStore {
   /// Saves the teacher who uses this device and returns the profile's id.
+  ///
+  /// A mobile number that is new on this device gets an account of its own, so
+  /// that the next person never replaces the last one's profile.
   Future<String> saveTeacher(TeacherRecord teacher, PrivateContact contact);
 
   Future<void> saveStudent({
@@ -128,17 +148,25 @@ abstract interface class ProfileStore {
   /// The approved teachers.
   Future<List<TeacherRecord>> loadTeachers();
 
+  /// Saves the teacher a student chose, before the demo fee is paid.
+  Future<void> chooseTeacher(String teacherId, String demoMode);
+
   /// Asks for a demo with a teacher, after the student paid the demo fee.
   ///
-  /// Returns the teacher's mobile number and address once the payment is
+  /// Returns the teacher's mobile number once the payment is
   /// confirmed in the database, and null until then. Asking again is safe.
-  Future<TeacherContact?> requestDemo(String teacherId);
+  Future<TeacherContact?> requestDemo(String teacherId, String demoMode);
 
   /// The ids of the teachers whose demo fee this student has paid.
   Future<Set<String>> loadPaidDemos();
 
-  /// Lets another person register on this device without replacing the last one.
-  Future<void> forgetUser();
+  /// The account saved on this device, or null if it has another number.
+  ///
+  /// Accounts from other devices are never found. That needs real text
+  /// messages, or anyone could open an account by typing its number.
+  Future<SavedTeacher?> findTeacher(String phone);
+
+  Future<SavedStudent?> findStudent(String phone);
 }
 
 /// Saves profiles in the tables that `supabase/schema.sql` creates.
@@ -212,25 +240,100 @@ class SupabaseProfileStore implements ProfileStore {
       } on PostgrestException catch (error) {
         if (error.code != _missingUser) rethrow;
         // The user was deleted in Supabase, so start with a new one.
-        await forgetUser();
+        await _forgetUser();
         return run();
       }
     }()
         .timeout(_timeout);
   }
 
+  /// Like [_asUser], but with a new user when this device's user registered
+  /// with another number.
+  Future<T> _asPerson<T>(
+    String phone,
+    Future<T> Function(SupabaseClient client, String userId) action,
+  ) async {
+    final savedPhones = await _asSavedUser((client, userId) async {
+      final rows = await Future.wait([
+        for (final table in ['teacher_contacts', 'students'])
+          client.from(table).select('phone').eq('id', userId),
+      ]);
+      return {
+        for (final row in rows.expand((rows) => rows)) row['phone'] as String,
+      };
+    });
+    if (savedPhones != null &&
+        savedPhones.isNotEmpty &&
+        !savedPhones.contains(phone)) {
+      await _forgetUser();
+    }
+    return _asUser(action);
+  }
+
+  /// Runs [action] only if someone registered on this device before.
+  Future<T?> _asSavedUser<T>(
+    Future<T?> Function(SupabaseClient client, String userId) action,
+  ) {
+    return () async {
+      final client = await _connected();
+      final user = client.auth.currentUser;
+      return user == null ? null : action(client, user.id);
+    }()
+        .timeout(_timeout);
+  }
+
+  @override
+  Future<SavedTeacher?> findTeacher(String phone) {
+    return _asSavedUser((client, userId) async {
+      final contact = await client
+          .from('teacher_contacts')
+          .select()
+          .eq('id', userId)
+          .eq('phone', phone)
+          .maybeSingle();
+      if (contact == null) return null;
+      final row =
+          await client.from('teachers').select().eq('id', userId).single();
+      return SavedTeacher(
+        profile: TeacherRecord.fromRow(row),
+        contact: PrivateContact(
+          phone: contact['phone'] as String,
+          country: contact['country'] as String,
+        ),
+        isApproved: row['status'] == 'approved',
+      );
+    });
+  }
+
+  @override
+  Future<SavedStudent?> findStudent(String phone) {
+    return _asSavedUser((client, userId) async {
+      final row = await client
+          .from('students')
+          .select()
+          .eq('id', userId)
+          .eq('phone', phone)
+          .maybeSingle();
+      if (row == null) return null;
+      return SavedStudent(
+        name: row['name'] as String,
+        country: row['country'] as String,
+        latitude: (row['latitude'] as num).toDouble(),
+        longitude: (row['longitude'] as num).toDouble(),
+      );
+    });
+  }
+
   @override
   Future<String> saveTeacher(TeacherRecord teacher, PrivateContact contact) {
-    return _asUser((client, userId) async {
+    return _asPerson(contact.phone, (client, userId) async {
       await client.rpc<void>(
         'save_teacher',
         params: {
           'profile': teacher.toRow(),
           'contact': {
-            'email': contact.email,
             'phone': contact.phone,
             'country': contact.country,
-            'address': contact.address,
           },
         },
       );
@@ -245,7 +348,7 @@ class SupabaseProfileStore implements ProfileStore {
     required double latitude,
     required double longitude,
   }) {
-    return _asUser((client, userId) async {
+    return _asPerson(contact.phone, (client, userId) async {
       await client.from('students').upsert({
         'id': userId,
         'name': name,
@@ -271,16 +374,25 @@ class SupabaseProfileStore implements ProfileStore {
   }
 
   @override
-  Future<TeacherContact?> requestDemo(String teacherId) {
+  Future<void> chooseTeacher(String teacherId, String demoMode) {
+    return _asUser((client, _) async {
+      await client.rpc<void>(
+        'choose_demo_teacher',
+        params: {'teacher': teacherId, 'mode': demoMode},
+      );
+    });
+  }
+
+  @override
+  Future<TeacherContact?> requestDemo(String teacherId, String demoMode) {
     return _asUser((client, _) async {
       final contact = await client.rpc<Map<String, dynamic>?>(
         'request_demo_contact',
-        params: {'teacher': teacherId},
+        params: {'teacher': teacherId, 'mode': demoMode},
       );
       if (contact == null) return null;
       return TeacherContact(
         phone: contact['phone'] as String,
-        address: contact['address'] as String,
       );
     });
   }
@@ -296,10 +408,7 @@ class SupabaseProfileStore implements ProfileStore {
     });
   }
 
-  @override
-  Future<void> forgetUser() async {
-    // Nothing was saved from this visit if there is no connection yet, but an
-    // earlier visit can have left its user on the device.
+  Future<void> _forgetUser() async {
     final client = await _connected();
     if (client.auth.currentSession == null) return;
     await client.auth.signOut(scope: SignOutScope.local);

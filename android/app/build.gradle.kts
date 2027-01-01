@@ -29,6 +29,12 @@ android {
         versionName = flutter.versionName
     }
 
+    lint {
+        // This check crashes on Java 17 because it needs Java 21 (List.removeLast).
+        // Remove this line after moving to Java 21.
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

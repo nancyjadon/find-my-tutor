@@ -5,7 +5,7 @@
 --
 -- To approve a teacher: Table Editor > teachers > change "status" to approved.
 -- To confirm a demo fee: Table Editor > demo_payments > change "status" to paid.
--- Only then can that student see that teacher's mobile number and address.
+-- Only then can that student see that teacher's mobile number.
 
 -- What students can see about a teacher, once approved.
 create table if not exists public.teachers (
@@ -33,11 +33,12 @@ create table if not exists public.teachers (
 );
 
 -- Private. Kept apart so that it is never sent with a profile. Students get only
--- the phone and address, and only through request_demo_contact below.
+-- the phone, and only through request_demo_contact below.
 -- The app's code check is still a demo, so these numbers are NOT verified.
 create table if not exists public.teacher_contacts (
   id uuid primary key references public.teachers (id) on delete cascade,
-  email text not null check (char_length(email) between 3 and 320),
+  -- No longer asked. Teachers from before may still have one.
+  email text check (char_length(email) between 3 and 320),
   phone text not null check (char_length(phone) between 5 and 25),
   country text not null check (country ~ '^[A-Z]{2}$')
 );
@@ -48,6 +49,12 @@ alter table public.teachers add column if not exists
   area text not null default '' check (char_length(area) <= 120);
 alter table public.teacher_contacts add column if not exists
   address text not null default '' check (char_length(address) <= 300);
+
+-- The app no longer asks for a home address. The column stays for old versions
+-- of the app, and is emptied when a teacher saves again.
+
+-- Teachers register with a mobile number instead of an email address.
+alter table public.teacher_contacts alter column email drop not null;
 
 -- Private. A student can see only their own row.
 create table if not exists public.students (
@@ -146,9 +153,8 @@ returns void language plpgsql security invoker set search_path = '' as $$
 declare
   me uuid := auth.uid();
 begin
-  if char_length(btrim(coalesce(profile ->> 'area', ''))) < 2
-    or char_length(btrim(coalesce(contact ->> 'address', ''))) < 10 then
-    raise exception 'The area and home address are required'
+  if char_length(btrim(coalesce(profile ->> 'area', ''))) < 2 then
+    raise exception 'The area is required'
       using errcode = '23514';
   end if;
 
@@ -189,14 +195,12 @@ begin
     longitude = excluded.longitude,
     area = excluded.area;
 
-  insert into public.teacher_contacts (id, email, phone, country, address)
-  values (me, contact ->> 'email', contact ->> 'phone', contact ->> 'country',
-    btrim(contact ->> 'address'))
+  insert into public.teacher_contacts (id, phone, country)
+  values (me, contact ->> 'phone', contact ->> 'country')
   on conflict (id) do update set
-    email = excluded.email,
     phone = excluded.phone,
     country = excluded.country,
-    address = excluded.address;
+    address = '';
 end;
 $$;
 
@@ -224,26 +228,81 @@ drop policy if exists "See your own demo payments" on public.demo_payments;
 create policy "See your own demo payments" on public.demo_payments
   for select to authenticated using (student_id = (select auth.uid()));
 
--- Notes that a student asks for a demo, and returns the teacher's mobile number
--- and address only when that student's payment is marked as paid. It may read
--- private details, so it checks everything itself.
-drop function if exists public.request_demo(uuid);
-create or replace function public.request_demo_contact(teacher uuid)
-returns jsonb language plpgsql security definer set search_path = '' as $$
+-- What the owner needs to follow up a booking. "selected" means the student
+-- chose the teacher but did not go on to pay, "pending" waits for the money.
+alter table public.demo_payments
+  add column if not exists student_phone text,
+  add column if not exists demo_mode text,
+  add column if not exists requested_at timestamptz,
+  add column if not exists paid_at timestamptz;
+alter table public.demo_payments
+  drop constraint if exists demo_payments_status_check;
+alter table public.demo_payments add constraint demo_payments_status_check
+  check (status in ('selected', 'pending', 'paid', 'refunded'));
+
+create or replace function public.note_demo_paid()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if new.status = 'paid' and new.paid_at is null then
+    new.paid_at := now();
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists demo_payments_paid on public.demo_payments;
+create trigger demo_payments_paid before insert or update
+  on public.demo_payments
+  for each row execute function public.note_demo_paid();
+
+-- Saves which teacher a student chose, and how they want the demo.
+create or replace function public.choose_demo_teacher(
+  teacher uuid, mode text default null
+)
+returns void language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
 begin
   if me is null then
     raise exception 'Not signed in' using errcode = '42501';
   end if;
-  insert into public.demo_payments (
-    student_id, teacher_id, student_name, teacher_name
+  insert into public.demo_payments as d (
+    student_id, teacher_id, student_name, student_phone, teacher_name,
+    demo_mode, status
   )
-  select me, t.id, (select s.name from public.students s where s.id = me),
-    t.name
+  select me, t.id, s.name, s.phone, t.name,
+    case when mode in ('Online demo', 'Offline demo') then mode end, 'selected'
   from public.teachers t
+  left join public.students s on s.id = me
   where t.id = teacher and t.status = 'approved'
-  on conflict (student_id, teacher_id) do nothing;
+  on conflict (student_id, teacher_id) do update set
+    student_name = excluded.student_name,
+    student_phone = excluded.student_phone,
+    demo_mode = coalesce(excluded.demo_mode, d.demo_mode)
+  where d.status = 'selected';
+end;
+$$;
+
+revoke execute on function public.choose_demo_teacher(uuid, text)
+  from public, anon;
+grant execute on function public.choose_demo_teacher(uuid, text)
+  to authenticated;
+
+-- Notes that a student asks for a demo, and returns the teacher's mobile number
+-- only when that student's payment is marked as paid. It may read private
+-- details, so it checks everything itself.
+drop function if exists public.request_demo(uuid);
+drop function if exists public.request_demo_contact(uuid);
+create or replace function public.request_demo_contact(
+  teacher uuid, mode text default null
+)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+begin
+  perform public.choose_demo_teacher(teacher, mode);
+  update public.demo_payments d
+  set status = 'pending', requested_at = now()
+  where d.student_id = me and d.teacher_id = teacher and d.status = 'selected';
 
   return (
     select jsonb_build_object('phone', c.phone, 'address', c.address)
@@ -254,5 +313,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.request_demo_contact(uuid) from public, anon;
-grant execute on function public.request_demo_contact(uuid) to authenticated;
+revoke execute on function public.request_demo_contact(uuid, text)
+  from public, anon;
+grant execute on function public.request_demo_contact(uuid, text)
+  to authenticated;

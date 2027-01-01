@@ -9,6 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat.dart';
+import 'city_areas.dart';
 import 'classroom.dart';
 import 'contact_details.dart';
 import 'countries.dart';
@@ -24,7 +25,12 @@ Future<void> main() async {
   final draftStore = DeviceDraftStore();
   Map<String, Object?>? draft;
   try {
-    draft = await draftStore.load();
+    draft = kIsWeb
+        ? await draftStore.load()
+        : await loadDraftOnPhone(
+            draftStore,
+            ServicesBinding.instance.restorationManager.rootBucket,
+          );
   } on Exception {
     // Storage can be blocked, for example in private browsing. The app still
     // works without a saved form.
@@ -50,6 +56,7 @@ const _card = Color(0xFFFFFEFA);
 const _green = Color(0xFF315D4C);
 const _line = Color(0xFFE9E7E0);
 const _orange = Color(0xFFE58C5B);
+const _loginBlue = Color(0xFF1F5FBF);
 const _defaultNearbyRadiusKm = 20;
 
 /// In rupees.
@@ -66,6 +73,9 @@ const _monthlyFeeFilterOptions = [5000, 7500, 10000, 15000, 20000];
 enum _FlowStep {
   account,
   role,
+
+  /// Opened from the front page, before the role is known.
+  login,
   profile,
   verification,
   registrationPayment,
@@ -105,7 +115,7 @@ enum _TeachingSection {
   ),
   classes(
     'Classes you can teach',
-    'Choose every class or level that fits.',
+    'Choose every class that fits.',
     Icons.groups_outlined,
   ),
   places(
@@ -118,8 +128,8 @@ enum _TeachingSection {
     'Students compare teachers by these.',
     Icons.payments_outlined,
   ),
-  address(
-    'Your home address',
+  area(
+    'Your city and area',
     'Helps students near you find you.',
     Icons.home_outlined,
   );
@@ -131,9 +141,9 @@ enum _TeachingSection {
   final IconData icon;
 }
 
-/// What every student can see about a teacher. A teacher's phone number, home
-/// address, email, and documents are private, so they must never be added here.
-/// The number and address are asked for on their own, after the demo fee is paid.
+/// What every student can see about a teacher. A teacher's phone number, email,
+/// and documents are private, so they must never be added here. The number is
+/// asked for on its own, after the demo fee is paid.
 class _TeacherProfile {
   const _TeacherProfile({
     required this.name,
@@ -257,8 +267,6 @@ const _teachingClassGroups = [
       'Hobby and skill classes',
     ],
   ),
-  ('Skill level', ['Beginner level', 'Intermediate level', 'Advanced level']),
-  ('More age groups', ['Preschool children', 'Senior citizens']),
 ];
 
 final _teachingClassOptions = [
@@ -384,7 +392,7 @@ const _dummyTeacherProfiles = [
     name: 'Kabir Rao',
     area: 'New Delhi',
     subjects: 'Guitar, Singing',
-    classes: 'Classes 6–8, Adult learners, Music classes, Beginner level',
+    classes: 'Classes 6–8, Adult learners, Music classes',
     language: 'English, Hindi',
     teachingPreferences: [
       'Online demo',
@@ -404,8 +412,7 @@ const _dummyTeacherProfiles = [
     name: 'Meera Joshi',
     area: 'New Delhi',
     subjects: 'Drawing, Painting',
-    classes:
-        'Classes 1–5, Classes 6–8, Adult learners, Art and craft classes, Senior citizens',
+    classes: 'Classes 1–5, Classes 6–8, Adult learners, Art and craft classes',
     language: 'Hindi, English',
     teachingPreferences: [
       'Offline demo',
@@ -486,8 +493,7 @@ const _dummyTeacherProfiles = [
     name: 'Ananya Iyer',
     area: 'Mumbai',
     subjects: 'Bharatanatyam, Kathak',
-    classes:
-        'Classes 1–5, Classes 6–8, Adult learners, Dance classes, Advanced level',
+    classes: 'Classes 1–5, Classes 6–8, Adult learners, Dance classes',
     language: 'English, Hindi, Tamil',
     teachingPreferences: [
       'Online demo',
@@ -531,7 +537,7 @@ const _dummyTeacherProfiles = [
     name: 'Neha Kapoor',
     area: 'City Centre, Gwalior',
     subjects: 'All primary subjects, Handwriting',
-    classes: 'Kindergarten, Classes 1–5, Preschool children',
+    classes: 'Kindergarten, Classes 1–5',
     language: 'Hindi, English',
     teachingPreferences: [
       'Offline demo',
@@ -554,7 +560,7 @@ const _dummyTeacherProfiles = [
     name: 'Vikram Nair',
     area: 'Thatipur, Gwalior',
     subjects: 'Engineering Entrance, Mathematics, Physics',
-    classes: 'Classes 11–12, Exam coaching, Advanced level',
+    classes: 'Classes 11–12, Exam coaching',
     language: 'English, Hindi, Malayalam',
     teachingPreferences: [
       'Online demo',
@@ -577,7 +583,7 @@ const _dummyTeacherProfiles = [
     name: 'Sana Qureshi',
     area: 'Kila Gate, Gwalior',
     subjects: 'Urdu, Hindi, Arabic',
-    classes: 'Classes 6–8, Adult learners, Language classes, Beginner level',
+    classes: 'Classes 6–8, Adult learners, Language classes',
     language: 'Urdu, Hindi, English',
     teachingPreferences: [
       'Online demo',
@@ -597,7 +603,7 @@ const _dummyTeacherProfiles = [
     name: 'Devika Menon',
     area: 'Kampoo, Gwalior',
     subjects: 'Yoga, Fitness',
-    classes: 'Adult learners, Yoga classes, Senior citizens',
+    classes: 'Adult learners, Yoga classes',
     language: 'English, Hindi, Malayalam',
     teachingPreferences: [
       'Online demo',
@@ -621,7 +627,7 @@ const _dummyTeacherProfiles = [
     name: 'Harpreet Kaur',
     area: 'Gole Ka Mandir, Gwalior',
     subjects: 'Bollywood Dance, Hip Hop',
-    classes: 'Classes 1–5, Classes 6–8, Dance classes, Beginner level',
+    classes: 'Classes 1–5, Classes 6–8, Dance classes',
     language: 'Punjabi, Hindi, English',
     teachingPreferences: [
       'Offline demo',
@@ -641,7 +647,7 @@ const _dummyTeacherProfiles = [
     name: 'Imran Ansari',
     area: 'Hazira, Gwalior',
     subjects: 'Tabla, Harmonium',
-    classes: 'Classes 6–8, Adult learners, Music classes, Intermediate level',
+    classes: 'Classes 6–8, Adult learners, Music classes',
     language: 'Hindi, Urdu',
     teachingPreferences: [
       'Online demo',
@@ -664,7 +670,7 @@ const _dummyTeacherProfiles = [
     name: 'Pooja Tomar',
     area: 'Govindpuri, Gwalior',
     subjects: 'Science, Social Studies',
-    classes: 'Classes 6–8, Classes 9–10, Beginner level',
+    classes: 'Classes 6–8, Classes 9–10',
     language: 'Hindi, English',
     teachingPreferences: [
       'Offline demo',
@@ -704,7 +710,7 @@ const _dummyTeacherProfiles = [
     name: 'Lakshmi Reddy',
     area: 'Bahodapur, Gwalior',
     subjects: 'Data Science, Python, Robotics',
-    classes: 'Classes 9–10, College, Coding classes, Intermediate level',
+    classes: 'Classes 9–10, College, Coding classes',
     language: 'English, Telugu, Kannada',
     teachingPreferences: [
       'Online demo',
@@ -904,18 +910,20 @@ class TutorHomePage extends StatefulWidget {
 
 class _TutorHomePageState extends State<TutorHomePage> {
   final _accountFormKey = GlobalKey<FormState>();
+  final _loginFormKey = GlobalKey<FormState>();
   final _teacherFormKey = GlobalKey<FormState>();
   final _moreDetailsFormKey = GlobalKey<FormState>();
   final _phoneFormKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
   final _teacherBioController = TextEditingController();
   final _qualificationController = TextEditingController();
   final _achievementsController = TextEditingController();
   final _experienceController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _addressController = TextEditingController();
   final _areaController = TextEditingController();
+
+  /// Set while the city is chosen but the area in it is not.
+  String? _areaCity;
   final _monthlyFeeController = TextEditingController();
   final _subjectPreferencesController = TextEditingController();
   final _teachingLanguageController = TextEditingController();
@@ -952,7 +960,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
   /// Teachers whose demo fee is paid. Chat opens only with these.
   final Set<_TeacherProfile> _paidDemoTeachers = {};
 
-  /// Mobile numbers and addresses that a paid demo has unlocked.
+  /// Mobile numbers that a paid demo has unlocked.
   final Map<_TeacherProfile, TeacherContact> _teacherContacts = {};
   final Set<_TeacherProfile> _checkingContacts = {};
   final Set<_TeacherProfile> _failedContactChecks = {};
@@ -980,15 +988,22 @@ class _TutorHomePageState extends State<TutorHomePage> {
   bool _acceptedTerms = false;
   bool _termsAttempted = false;
   bool _showPassword = false;
+
+  /// Chosen on the first page. Sets the calling code, cities, and currency.
   Country _country = defaultCountry;
   late final PhoneVerifier _phoneVerifier =
       widget.phoneVerifier ?? DemoPhoneVerifier();
 
-  /// Set only when the mobile number is from another country than the person.
-  Country? _phoneCountryChoice;
   String? _verifiedPhone;
   String? _verificationError;
   bool _isSendingCode = false;
+
+  /// Whether the first page shows Log in instead of Sign up.
+  bool _wantsLogin = false;
+  bool _isLoggingIn = false;
+
+  /// The profile of a teacher who logged in, until it is changed.
+  SavedTeacher? _loggedInTeacher;
   bool _isSaving = false;
   bool _couldNotLoadTeachers = false;
   String _firstName = '';
@@ -996,11 +1011,9 @@ class _TutorHomePageState extends State<TutorHomePage> {
   Timer? _draftTimer;
   _FlowStep? _restoredStep;
 
-  /// Form text that is saved on the device. The password and the home address
-  /// are never included.
+  /// Form text that is saved on the device. The password is never included.
   late final Map<String, TextEditingController> _savedText = {
     'name': _nameController,
-    'email': _emailController,
     'phone': _phoneController,
     'area': _areaController,
     'monthlyFee': _monthlyFeeController,
@@ -1012,7 +1025,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
     'language': _teachingLanguageController,
   };
 
-  final _locationSectionKey = GlobalKey();
   final _termsKey = GlobalKey();
   final _documentsButtonKey = GlobalKey();
   final _photoButtonKey = GlobalKey();
@@ -1065,10 +1077,12 @@ class _TutorHomePageState extends State<TutorHomePage> {
       for (final MapEntry(:key, :value) in _savedText.entries) key: value.text,
       'role': _role?.name,
       // On the front page, a restored form is still waiting to be opened.
-      'isPastFirstForm': (_step == _FlowStep.role ? _restoredStep : _step) !=
+      'isPastFirstForm': switch (_step) {
+            _FlowStep.role || _FlowStep.login => _restoredStep,
+            final step => step,
+          } !=
           _FlowStep.account,
       'country': _country.isoCode,
-      'phoneCountry': _phoneCountryChoice?.isoCode,
       'verifiedPhone': _verifiedPhone,
       'acceptedTerms': _acceptedTerms,
       'classes': _teacherClasses.toList(),
@@ -1089,13 +1103,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
       (country) => country.isoCode == draft['country'],
       orElse: () => defaultCountry,
     );
-    for (final country in countries) {
-      // Students choose one country, for both their number and their city.
-      if (role == _UserRole.teacher &&
-          country.isoCode == draft['phoneCountry']) {
-        _phoneCountryChoice = country;
-      }
-    }
     if (draft['verifiedPhone'] case final String phone) _verifiedPhone = phone;
     _acceptedTerms = draft['acceptedTerms'] == true;
     if (draft['classes'] case final List<Object?> classes) {
@@ -1118,9 +1125,11 @@ class _TutorHomePageState extends State<TutorHomePage> {
       ..addAll(_unfinishedSections.take(1));
     _firstName = _nameController.text.trim().split(RegExp(r'\s+')).first;
     // Files and exact locations are not saved, so people check their details
-    // again. The mobile number is still checked at the end.
+    // again. Teachers verify their mobile number on the first page.
     final needsAccount = role == _UserRole.teacher &&
-        !(draft['isPastFirstForm'] == true && _acceptedTerms);
+        !(draft['isPastFirstForm'] == true &&
+            _acceptedTerms &&
+            _isPhoneVerified);
     // The app always opens on the front page. The form comes back when the
     // person picks the same role again.
     _restoredStep = needsAccount ? _FlowStep.account : _FlowStep.profile;
@@ -1133,7 +1142,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
         _notice(
           title: 'Your saved details are back',
           body: _role == _UserRole.teacher
-              ? 'Please add your password, home address, files, and exact location again. For safety, they are not saved.'
+              ? 'Please add your password, files, and exact location again. For safety, they are not saved.'
               : 'Check them, then verify your mobile number.',
           icon: Icons.restore,
         ),
@@ -1150,13 +1159,11 @@ class _TutorHomePageState extends State<TutorHomePage> {
   void dispose() {
     _draftTimer?.cancel();
     _nameController.dispose();
-    _emailController.dispose();
     _teacherBioController.dispose();
     _qualificationController.dispose();
     _achievementsController.dispose();
     _experienceController.dispose();
     _phoneController.dispose();
-    _addressController.dispose();
     _areaController.dispose();
     _monthlyFeeController.dispose();
     _subjectPreferencesController.dispose();
@@ -1168,16 +1175,21 @@ class _TutorHomePageState extends State<TutorHomePage> {
   /// Leaves the first form of either role. The name and contact are cleared.
   void _backToFrontPage() {
     setState(() {
+      if (_step == _FlowStep.login && _role != null) {
+        // An unfinished registration is still waiting on the front page.
+        _verificationError = null;
+        _step = _FlowStep.role;
+        return;
+      }
       _role = null;
       _studentPosition = null;
       _acceptedTerms = false;
       _termsAttempted = false;
       _nameController.clear();
-      if (_step == _FlowStep.account) {
-        _emailController.clear();
-      } else {
-        _phoneController.clear();
-      }
+      _phoneController.clear();
+      _verifiedPhone = null;
+      _verificationError = null;
+      _wantsLogin = false;
       _step = _FlowStep.role;
     });
   }
@@ -1185,7 +1197,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
   /// The page before this one, or null where Back leaves the app.
   _FlowStep? get _previousStep => switch (_step) {
         _FlowStep.role || _FlowStep.complete || _FlowStep.dashboard => null,
-        _FlowStep.account => _FlowStep.role,
+        _FlowStep.account || _FlowStep.login => _FlowStep.role,
         _FlowStep.profile =>
           _role == _UserRole.teacher ? _FlowStep.account : _FlowStep.role,
         _FlowStep.verification => _FlowStep.profile,
@@ -1201,7 +1213,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
   void _handlePhoneBack(bool didPop, Object? _) {
     final previous = _previousStep;
     // Wait for a save or code to finish, so that the page does not jump.
-    if (didPop || previous == null || _isSaving || _isSendingCode) return;
+    if (didPop || previous == null || _isBusy) return;
     if (previous == _FlowStep.role) {
       _backToFrontPage();
       return;
@@ -1319,6 +1331,44 @@ class _TutorHomePageState extends State<TutorHomePage> {
     );
   }
 
+  /// Whether the person has finished registering or logged in.
+  bool get _isLoggedIn => switch (_step) {
+        _FlowStep.complete ||
+        _FlowStep.moreDetails ||
+        _FlowStep.dashboard ||
+        _FlowStep.teacherDetails ||
+        _FlowStep.demoPayment ||
+        _FlowStep.paymentComplete =>
+          true,
+        _ => false,
+      };
+
+  Future<void> _askToLogOut() async {
+    final wantsToLeave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Do you want to log out?'),
+        content: Text(
+          _savesOnline
+              ? 'You can log in again on this device with your mobile number. Your demo chats will be deleted.'
+              : 'Your details and demo chats will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: _green),
+            child: const Text('Yes, log out'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && wantsToLeave == true) _startAgain();
+  }
+
   Widget _buildTopBar() {
     final isCompact = MediaQuery.sizeOf(context).width < 420;
     final bar = Container(
@@ -1338,7 +1388,24 @@ class _TutorHomePageState extends State<TutorHomePage> {
           ),
           const SizedBox(width: 12),
           const Expanded(child: _AppName()),
-          if (!isCompact) ...[
+          if (_isLoggedIn) ...[
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              onPressed: _isBusy ? null : _askToLogOut,
+              icon: const Icon(Icons.logout, size: 18),
+              label: const Text('Log out'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Color(0xFFA9C4B6)),
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ] else if (!isCompact) ...[
             const SizedBox(width: 16),
             Container(
               width: 7,
@@ -1371,6 +1438,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
     final panelPadding = MediaQuery.sizeOf(context).width < 380 ? 18.0 : 30.0;
     // Students register on one page, so they have no steps to count.
     final showProgress = _role == _UserRole.teacher &&
+        !_wantsLogin &&
         (_step == _FlowStep.account ||
             _step == _FlowStep.profile ||
             _step == _FlowStep.verification ||
@@ -1400,7 +1468,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
             duration: const Duration(milliseconds: 180),
             child: KeyedSubtree(
               key: ValueKey(_step),
-              child: _restoredStep == _step
+              child: _restoredStep == _step && !_wantsLogin
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1432,7 +1500,9 @@ class _TutorHomePageState extends State<TutorHomePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
           children: [
             Text(
               'Step ${currentIndex + 1} of ${labels.length}',
@@ -1442,17 +1512,12 @@ class _TutorHomePageState extends State<TutorHomePage> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                labels[currentIndex],
-                textAlign: TextAlign.end,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _green,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
+            Text(
+              labels[currentIndex],
+              style: const TextStyle(
+                color: _green,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -1475,6 +1540,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
     return switch (_step) {
       _FlowStep.account => _buildAccountStep(),
       _FlowStep.role => _buildRoleStep(),
+      _FlowStep.login => _buildLoginForm(),
       _FlowStep.profile => _role == _UserRole.teacher
           ? _buildTeacherProfileStep()
           : _buildStudentProfileStep(),
@@ -1498,12 +1564,225 @@ class _TutorHomePageState extends State<TutorHomePage> {
     return hasContactDetails(value) ? contactDetailsError : null;
   }
 
+  bool get _isBusy => _isSaving || _isSendingCode || _isLoggingIn;
+
+  /// Lets people choose between a new account and the one they have.
+  Widget _buildSignUpOrLogIn() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: SegmentedButton<bool>(
+        segments: const [
+          ButtonSegment(value: false, label: Text('Sign up')),
+          ButtonSegment(value: true, label: Text('Log in')),
+        ],
+        selected: {_wantsLogin},
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          foregroundColor: _green,
+          selectedForegroundColor: Colors.white,
+          selectedBackgroundColor: _green,
+          side: const BorderSide(color: _line),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        onSelectionChanged: _isBusy
+            ? null
+            : (selected) => setState(() {
+                  _wantsLogin = selected.single;
+                  _verificationError = null;
+                }),
+      ),
+    );
+  }
+
+  Widget _buildLoginForm() {
+    final isFromFrontPage = _step == _FlowStep.login;
+    final isTeacher = _role == _UserRole.teacher;
+    return Form(
+      key: _loginFormKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!isFromFrontPage) _buildSignUpOrLogIn(),
+          _heading(
+            isFromFrontPage
+                ? 'Log in'
+                : isTeacher
+                    ? 'Teacher login'
+                    : 'Student login',
+            'Use the mobile number you signed up with on this device.',
+          ),
+          ..._buildPhoneSection(isTeacher: isTeacher, onSubmitted: _logIn),
+          const SizedBox(height: 18),
+          _primaryButton(
+            _isLoggingIn
+                ? 'Logging in...'
+                : _isSendingCode
+                    ? 'Sending...'
+                    : 'Send code',
+            icon: Icons.login,
+            onPressed: _isBusy ? null : _logIn,
+          ),
+          const SizedBox(height: 6),
+          _textButton(
+            isFromFrontPage ? 'Back to front page' : 'Back to role selection',
+            _backToFrontPage,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Opens the account that is saved on this device.
+  Future<void> _logIn() async {
+    if (_isBusy) return;
+    final invalidFields = _loginFormKey.currentState!.validateGranularly();
+    if (invalidFields.isNotEmpty) {
+      _goToFirstProblem([for (final field in invalidFields) field.context]);
+      return;
+    }
+    // Logging in always needs a new code.
+    _verifiedPhone = null;
+    if (!await _verifyPhone('Verify your mobile number to log in.')) return;
+    final store = widget.profileStore;
+    final phone = _fullPhone;
+    // From the front page, the number can belong to either kind of account.
+    final isFromFrontPage = _step == _FlowStep.login;
+    setState(() => _isLoggingIn = true);
+    try {
+      final teacher = isFromFrontPage || _role == _UserRole.teacher
+          ? await store?.findTeacher(phone)
+          : null;
+      final student = isFromFrontPage || _role == _UserRole.student
+          ? await store?.findStudent(phone)
+          : null;
+      if (!mounted) return;
+      if (teacher != null && student != null) {
+        final role = await _askWhichAccount();
+        if (!mounted || role == null) return;
+        return role == _UserRole.teacher
+            ? _openTeacher(teacher)
+            : _openStudent(student);
+      }
+      if (teacher != null) return _openTeacher(teacher);
+      if (student != null) return _openStudent(student);
+      setState(
+        () => _verificationError =
+            'No account with this number was found on this device. Check the number, or ${isFromFrontPage ? 'go back and register' : 'tap Sign up'}.',
+      );
+    } on Exception catch (error) {
+      debugPrint('Logging in failed: ${error.runtimeType}');
+      if (!mounted) return;
+      setState(
+        () => _verificationError =
+            'Could not log in. Check your internet connection and try again.',
+      );
+    } finally {
+      if (mounted) setState(() => _isLoggingIn = false);
+    }
+  }
+
+  Future<_UserRole?> _askWhichAccount() {
+    return showDialog<_UserRole>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Which account do you want to open?'),
+        children: [
+          for (final (role, label) in const [
+            (_UserRole.student, 'Student account'),
+            (_UserRole.teacher, 'Teacher account'),
+          ])
+            SimpleDialogOption(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              onPressed: () => Navigator.of(context).pop(role),
+              child: Text(label, style: const TextStyle(fontSize: 16)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openStudent(SavedStudent student) {
+    setState(() {
+      _role = _UserRole.student;
+      _useSavedPerson(student.name, student.country);
+      _studentPosition = _savedPosition(student.latitude, student.longitude);
+      _step = _FlowStep.dashboard;
+    });
+    unawaited(_loadTeachers());
+  }
+
+  void _openTeacher(SavedTeacher teacher) {
+    final profile = teacher.profile;
+    Iterable<String> chosen(List<String> options, String saved) =>
+        options.where((option) => ', $saved, '.contains(', $option, '));
+    setState(() {
+      _role = _UserRole.teacher;
+      _useSavedPerson(profile.name, teacher.contact.country);
+      _areaController.text = profile.area;
+      _subjectPreferencesController.text = profile.subjects;
+      _teachingLanguageController.text = profile.languages;
+      _monthlyFeeController.text = '${profile.monthlyFee}';
+      _experienceController.text = '${profile.experienceYears}';
+      _teacherBioController.text = profile.bio;
+      _qualificationController.text = profile.qualification;
+      _achievementsController.text = profile.achievements;
+      _teacherClasses
+        ..clear()
+        ..addAll(chosen(_teachingClassOptions, profile.classes));
+      _teacherPreferences
+        ..clear()
+        ..addAll(
+          _teachingPreferenceOptions
+              .where(profile.teachingPreferences.contains),
+        );
+      _teacherPosition = _savedPosition(profile.latitude, profile.longitude);
+      _teacherProfiles
+        ..removeWhere((other) => !other.isSample && other.id == profile.id)
+        ..insert(0, _TeacherProfile.fromRecord(profile));
+      _loggedInTeacher = teacher;
+      _step = _FlowStep.complete;
+    });
+  }
+
+  /// Fills in what both roles share after logging in.
+  void _useSavedPerson(String name, String countryCode) {
+    // Some countries share a calling code, such as the US and Canada.
+    _country = countries.firstWhere(
+      (country) =>
+          country.isoCode == countryCode &&
+          country.dialCode == _country.dialCode,
+      orElse: () => _country,
+    );
+    _nameController.text = name;
+    _firstName = name.split(RegExp(r'\s+')).first;
+    // They accepted the terms when they signed up.
+    _acceptedTerms = true;
+    _wantsLogin = false;
+    _restoredStep = null;
+  }
+
+  Position _savedPosition(double latitude, double longitude) => Position(
+        latitude: latitude,
+        longitude: longitude,
+        timestamp: DateTime.now(),
+        accuracy: 0,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      );
+
   Widget _buildAccountStep() {
+    if (_wantsLogin) return _buildLoginForm();
     return Form(
       key: _accountFormKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildSignUpOrLogIn(),
           _heading('Create your teacher account'),
           TextFormField(
             controller: _nameController,
@@ -1514,21 +1793,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
             validator: (value) => _publicTextProblem(value, 'Enter your name.'),
           ),
           const SizedBox(height: 14),
-          TextFormField(
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.email],
-            decoration: const InputDecoration(labelText: 'Email address'),
-            validator: (value) {
-              final email = value?.trim() ?? '';
-              if (email.isEmpty) return 'Enter your email address.';
-              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-                return 'Enter a valid email address.';
-              }
-              return null;
-            },
-          ),
+          ..._buildPhoneSection(isTeacher: true, onSubmitted: _continueAccount),
           const SizedBox(height: 14),
           TextFormField(
             obscureText: !_showPassword,
@@ -1559,9 +1824,9 @@ class _TutorHomePageState extends State<TutorHomePage> {
           _buildTermsAcceptance(_UserRole.teacher),
           const SizedBox(height: 18),
           _primaryButton(
-            'Create account',
+            _verificationLabel,
             icon: Icons.arrow_forward,
-            onPressed: _continueAccount,
+            onPressed: _isBusy ? null : _continueAccount,
           ),
           const SizedBox(height: 6),
           _textButton('Back to role selection', _backToFrontPage),
@@ -1573,20 +1838,18 @@ class _TutorHomePageState extends State<TutorHomePage> {
   String get _phoneDigits =>
       _phoneController.text.replaceAll(RegExp(r'[^0-9]'), '');
 
-  Country get _phoneCountry => _phoneCountryChoice ?? _country;
-
-  String get _fullPhone => '+${_phoneCountry.dialCode} $_phoneDigits';
+  String get _fullPhone => '+${_country.dialCode} $_phoneDigits';
 
   bool get _isPhoneVerified => _verifiedPhone == _fullPhone;
 
   String? get _phoneProblem {
     final digits = _phoneDigits;
     if (digits.isEmpty) return 'Enter your mobile number.';
-    if (_phoneCountry.isoCode == 'IN' && digits.length != 10) {
+    if (_country.isoCode == 'IN' && digits.length != 10) {
       return 'Enter the 10-digit number without +91.';
     }
     // International numbers have at most 15 digits with the calling code.
-    final dialCode = _phoneCountry.dialCode;
+    final dialCode = _country.dialCode;
     if (digits.length < 4 || digits.length + dialCode.length > 15) {
       return 'Enter a valid number without +$dialCode.';
     }
@@ -1603,17 +1866,10 @@ class _TutorHomePageState extends State<TutorHomePage> {
       }
       // A city from the previous country no longer applies.
       if (_teacherPosition is _CityPosition) _teacherPosition = null;
+      _areaController.clear();
+      _areaCity = null;
       if (_studentPosition is _CityPosition) _studentPosition = null;
       _country = country;
-      _phoneCountryChoice = null;
-    });
-  }
-
-  Future<void> _choosePhoneCountry() async {
-    final country = await _pickCountry();
-    if (country == null || !mounted) return;
-    setState(() {
-      _phoneCountryChoice = country == _country ? null : country;
       _verificationError = null;
     });
   }
@@ -1671,6 +1927,103 @@ class _TutorHomePageState extends State<TutorHomePage> {
   void _setLanguages(FormFieldState<String> field, List<String> languages) {
     setState(() => _teachingLanguageController.text = languages.join(', '));
     field.didChange(_teachingLanguageController.text);
+  }
+
+  /// The area and the city that are saved together as "Lashkar, Gwalior".
+  (String?, String?) get _chosenArea {
+    final text = _areaController.text.trim();
+    if (text.isEmpty) return (null, _areaCity);
+    final comma = text.lastIndexOf(', ');
+    if (comma < 0) return (text, null);
+    return (text.substring(0, comma), text.substring(comma + 2));
+  }
+
+  Widget _buildAreaPicker() {
+    return FormField<String>(
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      validator: (_) => _publicTextProblem(
+        _areaController.text,
+        'Choose your city and your area.',
+      ),
+      builder: (field) {
+        final (area, city) = _chosenArea;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _pickerBox(
+              key: 'area-city',
+              label: 'Your city',
+              value: city,
+              icon: Icons.search,
+              onTap: () => _pickAreaCity(field),
+            ),
+            const SizedBox(height: 14),
+            _pickerBox(
+              key: 'area',
+              label: 'Your area',
+              value: area,
+              icon: Icons.search,
+              helper: 'All students see your area and city.',
+              // The list depends on the city, so that comes first.
+              onTap: () =>
+                  city == null ? _pickAreaCity(field) : _pickArea(field, city),
+            ),
+            if (field.errorText case final String error) ...[
+              const SizedBox(height: 4),
+              _inlineError(error),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  /// Names typed by hand must not break up "area, city".
+  String _typedPlace(String text) {
+    final name = text.replaceAll(RegExp(r'[,\s]+'), ' ').trim();
+    if (name.isEmpty) return text;
+    final short = name.length > 50 ? name.substring(0, 50).trim() : name;
+    return short[0].toUpperCase() + short.substring(1);
+  }
+
+  Future<void> _pickAreaCity(FormFieldState<String> field) async {
+    final city = await showDialog<String>(
+      context: context,
+      builder: (_) => _SearchDialog<String>(
+        title: 'Choose your city',
+        searchLabel: 'Type a city name',
+        options: [for (final city in _country.cities) city.name],
+        nameOf: (city) => city,
+        fromText: _typedPlace,
+      ),
+    );
+    if (!mounted || !field.mounted || city == null) return;
+    if (city != _chosenArea.$2) {
+      setState(() {
+        _areaController.clear();
+        _areaCity = city;
+        // The centre of the previous city no longer applies.
+        if (_teacherPosition is _CityPosition) _teacherPosition = null;
+      });
+    }
+    await _pickArea(field, city);
+  }
+
+  Future<void> _pickArea(FormFieldState<String> field, String city) async {
+    final area = await showDialog<String>(
+      context: context,
+      builder: (_) => _SearchDialog<String>(
+        title: 'Choose your area in $city',
+        searchLabel: 'Type an area name',
+        options: areasOf(_country.isoCode, city),
+        nameOf: (area) => area,
+        fromText: _typedPlace,
+        noMatchText: 'Type the name of your area, without a house number.',
+      ),
+    );
+    if (!mounted || !field.mounted || area == null) return;
+    setState(() => _areaController.text = '$area, $city');
+    field.didChange(_areaController.text);
   }
 
   Widget _buildLanguagePicker() {
@@ -1779,29 +2132,24 @@ class _TutorHomePageState extends State<TutorHomePage> {
               : 'Send code';
 
   Widget _buildVerificationStep() {
-    return Form(
-      key: _phoneFormKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _heading(
-            'Photo, video and ID',
-            'Students see your photo and video. Your documents, ID, and number stay private.',
-          ),
-          ..._buildTeacherFiles(),
-          const SizedBox(height: 24),
-          _sectionTitle('Your ID proof'),
-          ..._buildIdSection(),
-          const SizedBox(height: 24),
-          ..._buildPhoneSection(isTeacher: true),
-          const SizedBox(height: 19),
-          _backAndContinue(
-            onBack: () => setState(() => _step = _FlowStep.profile),
-            onContinue: _continueVerification,
-            continueLabel: _verificationLabel,
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(
+          'Photo, video and ID',
+          'Students see your photo and video. Your documents and ID stay private.',
+        ),
+        ..._buildTeacherFiles(),
+        const SizedBox(height: 24),
+        _sectionTitle('Your ID proof'),
+        ..._buildIdSection(),
+        const SizedBox(height: 19),
+        _backAndContinue(
+          onBack: () => setState(() => _step = _FlowStep.profile),
+          onContinue: _continueTeacherFiles,
+          continueLabel: 'Next',
+        ),
+      ],
     );
   }
 
@@ -1957,18 +2305,21 @@ class _TutorHomePageState extends State<TutorHomePage> {
     }
   }
 
-  List<Widget> _buildPhoneSection({required bool isTeacher}) {
+  List<Widget> _buildPhoneSection({
+    required bool isTeacher,
+    required VoidCallback onSubmitted,
+  }) {
     return [
       _sectionTitle('Verify your mobile number'),
       _countryPicker(
-        label: 'Country of your mobile number',
-        country: _phoneCountry,
-        onTap: isTeacher ? _choosePhoneCountry : _chooseCountry,
+        label: 'Your country',
+        country: _country,
+        onTap: _chooseCountry,
       ),
       const SizedBox(height: 14),
       TextFormField(
         controller: _phoneController,
-        enabled: !_isSendingCode,
+        enabled: !_isBusy,
         keyboardType: TextInputType.phone,
         textInputAction: TextInputAction.done,
         autofillHints: const [AutofillHints.telephoneNumberNational],
@@ -1977,15 +2328,18 @@ class _TutorHomePageState extends State<TutorHomePage> {
         ],
         decoration: InputDecoration(
           labelText: 'Mobile number',
-          prefixText: '+${_phoneCountry.dialCode} ',
-          hintText: _phoneCountry.isoCode == 'IN' ? 'e.g. 98765 43210' : null,
-          helperText: isTeacher
-              ? 'Shown only to students who paid your demo fee.'
-              : 'Never shown to teachers.',
+          prefixText: '+${_country.dialCode} ',
+          hintText: _country.isoCode == 'IN' ? 'e.g. 98765 43210' : null,
+          // The front page login does not know the role yet.
+          helperText: _step == _FlowStep.login
+              ? null
+              : isTeacher
+                  ? 'Shown only to students who paid your demo fee.'
+                  : 'Never shown to teachers.',
           helperMaxLines: 2,
         ),
         onChanged: (_) => setState(() => _verificationError = null),
-        onFieldSubmitted: (_) => _continueVerification(),
+        onFieldSubmitted: (_) => onSubmitted(),
         validator: (_) => _phoneProblem,
       ),
       if (_isPhoneVerified) ...[
@@ -2014,19 +2368,14 @@ class _TutorHomePageState extends State<TutorHomePage> {
     ];
   }
 
-  Future<void> _continueVerification() async {
-    if (_isSendingCode || _isSaving) return;
-    final isTeacher = _role == _UserRole.teacher;
-    final invalidFields = _phoneFormKey.currentState!.validateGranularly();
-    final needsPhoto = isTeacher && _passportPhoto == null;
-    final needsVideo = isTeacher && _introVideo == null;
-    final needsDocuments = isTeacher && _teacherDocuments.isEmpty;
+  void _continueTeacherFiles() {
+    final needsPhoto = _passportPhoto == null;
+    final needsVideo = _introVideo == null;
+    final needsDocuments = _teacherDocuments.isEmpty;
     // The country can change after an ID was chosen.
-    final needsType = isTeacher && !_idTypes.contains(_idType);
-    final needsFile = isTeacher && _idFile == null;
-    final needsConsent = isTeacher && !_acceptedIdCheck;
-    // Teachers accept these on their first page.
-    final needsTerms = !isTeacher && !_acceptedTerms;
+    final needsType = !_idTypes.contains(_idType);
+    final needsFile = _idFile == null;
+    final needsConsent = !_acceptedIdCheck;
     setState(() {
       _photoError = needsPhoto ? 'Choose one clear photo of yourself.' : null;
       _videoError = needsVideo
@@ -2037,7 +2386,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
       _idTypeError = needsType ? 'Choose the ID you want to use.' : null;
       _idFileError = needsFile ? 'Choose a photo or PDF of your ID.' : null;
       _idConsentError = needsConsent ? 'Tick this box to continue.' : null;
-      _termsAttempted = true;
     });
     final problems = [
       if (needsPhoto) _photoButtonKey.currentContext,
@@ -2046,65 +2394,93 @@ class _TutorHomePageState extends State<TutorHomePage> {
       if (needsType) _idTypeKey.currentContext,
       if (needsFile) _idFileKey.currentContext,
       if (needsConsent) _idConsentKey.currentContext,
-      if (needsTerms) _termsKey.currentContext,
-      for (final field in invalidFields) field.context,
     ];
     if (problems.isNotEmpty) {
       _goToFirstProblem(problems);
       return;
     }
-    _firstName = _nameController.text.trim().split(RegExp(r'\s+')).first;
-    if (!_isPhoneVerified) {
-      final phone = _fullPhone;
-      setState(() {
-        _isSendingCode = true;
-        _verificationError = null;
-      });
-      String? demoCode;
-      try {
-        demoCode = await _phoneVerifier.sendCode(phone);
-      } on Exception {
-        if (!mounted) return;
-        setState(
-          () => _verificationError =
-              'The code could not be sent. Check the number and try again.',
-        );
-        return;
-      } finally {
-        if (mounted) setState(() => _isSendingCode = false);
-      }
-      if (!mounted) return;
-      final isVerified = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => _CodeDialog(
-          verifier: _phoneVerifier,
-          phone: phone,
-          demoCode: demoCode,
-        ),
-      );
-      if (!mounted) return;
-      if (isVerified != true) {
-        setState(
-          () => _verificationError =
-              'Verify your mobile number to finish registration.',
-        );
-        return;
-      }
-      _verifiedPhone = phone;
-    }
-    setState(() => _verificationError = null);
+    setState(() => _step = _FlowStep.registrationPayment);
+  }
+
+  /// Finishes the one page that students fill in.
+  Future<void> _continueStudent() async {
+    if (_isBusy || !_checkFirstPage(_phoneFormKey)) return;
+    if (!await _verifyPhone()) return;
     // Students pay no registration fee, so they see the teachers right away.
-    if (isTeacher) {
-      setState(() => _step = _FlowStep.registrationPayment);
-      return;
-    }
-    if (_studentPosition == null) await _askForLocation();
+    if (_studentPosition == null) await _askForLocation(forTeacher: false);
     if (mounted && _studentPosition != null) _finishRegistration();
   }
 
-  /// Asks a student for a location, or a city, which the teacher list needs.
-  Future<void> _askForLocation() {
+  /// Shows what is missing on the first page of either role.
+  bool _checkFirstPage(GlobalKey<FormState> formKey) {
+    final invalidFields = formKey.currentState!.validateGranularly();
+    setState(() => _termsAttempted = true);
+    if (invalidFields.isNotEmpty || !_acceptedTerms) {
+      _goToFirstProblem([
+        for (final field in invalidFields) field.context,
+        if (!_acceptedTerms) _termsKey.currentContext,
+      ]);
+      return false;
+    }
+    _firstName = _nameController.text.trim().split(RegExp(r'\s+')).first;
+    return true;
+  }
+
+  /// Sends a code and asks for it, unless the number is verified already.
+  Future<bool> _verifyPhone([
+    String cancelledMessage =
+        'Verify your mobile number to finish registration.',
+  ]) async {
+    if (_isPhoneVerified) return true;
+    final phone = _fullPhone;
+    setState(() {
+      _isSendingCode = true;
+      _verificationError = null;
+    });
+    String? demoCode;
+    try {
+      demoCode = await _phoneVerifier.sendCode(phone);
+    } on Exception {
+      if (!mounted) return false;
+      setState(
+        () => _verificationError =
+            'The code could not be sent. Check the number and try again.',
+      );
+      return false;
+    } finally {
+      if (mounted) setState(() => _isSendingCode = false);
+    }
+    if (!mounted) return false;
+    final isVerified = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _CodeDialog(
+        verifier: _phoneVerifier,
+        phone: phone,
+        demoCode: demoCode,
+      ),
+    );
+    if (!mounted) return false;
+    setState(() {
+      if (isVerified == true) {
+        _verifiedPhone = phone;
+      } else {
+        _verificationError = cancelledMessage;
+      }
+    });
+    return isVerified == true;
+  }
+
+  /// Asks for a location, or a city, which the distances in the teacher list
+  /// need. Closing the window keeps what was there before.
+  Future<void> _askForLocation({required bool forTeacher}) {
+    Position? position() => forTeacher ? _teacherPosition : _studentPosition;
+    final before = position();
+    final (_, areaCity) = _chosenArea;
+    final isCityKnown =
+        forTeacher && _country.cities.any((option) => option.name == areaCity);
+    _locationError = null;
+    _locationHelp = null;
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -2115,7 +2491,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
             refresh(() {});
             await work;
             if (!context.mounted) return;
-            if (_studentPosition != null) {
+            if (!identical(position(), before)) {
               Navigator.of(context).pop();
             } else {
               refresh(() {});
@@ -2141,10 +2517,12 @@ class _TutorHomePageState extends State<TutorHomePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'We use it to show teachers near you. Teachers never see it.',
+                    Text(
+                      forTeacher
+                          ? 'Allow it while you are at home, so that students near you can find you. They see only your area and the distance.'
+                          : 'We use it to show teachers near you. Teachers never see it.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: _muted, fontSize: 14),
+                      style: const TextStyle(color: _muted, fontSize: 14),
                     ),
                     if (_locationError != null) ...[
                       const SizedBox(height: 12),
@@ -2154,7 +2532,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
                       const SizedBox(height: 8),
                       _buildLocationHelp(
                         help,
-                        buttonLabel: 'Allow location',
                         onOpenSettings: () =>
                             run(() => _openLocationSettings(help)),
                       ),
@@ -2164,7 +2541,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
                       onPressed: _isFetchingLocation
                           ? null
                           : () => run(
-                                () => _captureLocation(forTeacher: false),
+                                () => _captureLocation(forTeacher: forTeacher),
                               ),
                       style: FilledButton.styleFrom(backgroundColor: _green),
                       child: Text(
@@ -2177,8 +2554,17 @@ class _TutorHomePageState extends State<TutorHomePage> {
                     TextButton(
                       onPressed: _isFetchingLocation
                           ? null
-                          : () => run(() => _pickCity(forTeacher: false)),
-                      child: const Text('Choose my city instead'),
+                          : () => run(
+                                () async => isCityKnown
+                                    ? _chooseCity(areaCity, forTeacher: true)
+                                    : await _pickCity(forTeacher: forTeacher),
+                              ),
+                      child: Text(
+                        isCityKnown
+                            ? 'Use $areaCity instead'
+                            : 'Choose my city instead',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ],
                 ),
@@ -2212,27 +2598,17 @@ class _TutorHomePageState extends State<TutorHomePage> {
         ),
         const SizedBox(height: 6),
         _textButton(
-          'Back to mobile number',
+          'Back to photo, video and ID',
           () => setState(() => _step = _FlowStep.verification),
         ),
       ],
     );
   }
 
-  void _continueAccount() {
-    final invalidFields = _accountFormKey.currentState!.validateGranularly();
-    setState(() => _termsAttempted = true);
-    if (invalidFields.isNotEmpty || !_acceptedTerms) {
-      _goToFirstProblem([
-        for (final field in invalidFields) field.context,
-        if (!_acceptedTerms) _termsKey.currentContext,
-      ]);
-      return;
-    }
-    setState(() {
-      _firstName = _nameController.text.trim().split(RegExp(r'\s+')).first;
-      _step = _FlowStep.profile;
-    });
+  Future<void> _continueAccount() async {
+    if (_isBusy || !_checkFirstPage(_accountFormKey)) return;
+    if (!await _verifyPhone()) return;
+    setState(() => _step = _FlowStep.profile);
   }
 
   Widget _buildTermsAcceptance(_UserRole role) {
@@ -2298,16 +2674,16 @@ class _TutorHomePageState extends State<TutorHomePage> {
     final title = '${isTeacher ? 'Teacher' : 'Student'} Terms and Conditions';
     final sections = isTeacher
         ? [
-            '1. Preview service: Find My Tutor is a prototype. ${_savesOnline ? 'Your profile, email, mobile number, and home address are saved in the online database of Find My Tutor. Your password, photo, video, documents, and ID are not. Students can see your profile once it is approved.' : 'Accounts and profiles are not created on a server, and your profile is only available during this app session.'} The form is saved on your device for up to 30 days so you can continue later, except your password, home address, exact location, and files. Demo chat messages are not sent to anyone and are deleted when the app closes.',
+            '1. Preview service: Find My Tutor is a prototype. ${_savesOnline ? 'Your profile and mobile number are saved in the online database of Find My Tutor. Your password, photo, video, documents, and ID are not. Students can see your profile once it is approved.' : 'Accounts and profiles are not created on a server, and your profile is only available during this app session.'} ${kIsWeb ? 'The form is saved on your device for up to 30 days so you can continue later, except your password, exact location, and files.' : 'An unfinished form does not come back after you close the app.'} Demo chat messages are not sent to anyone and are deleted when the app closes.',
             '2. Accurate profile: Provide truthful details about your identity, qualifications, achievements, subjects, teaching preferences, and expected monthly fee. Do not claim credentials or results you do not have. Teachers add an ID proof when registering. Aadhaar is one choice, with the first 8 digits hidden; another government ID is accepted too. Other users never see it, and this preview does not upload, save, or check it.',
             '3. Teaching content: Only upload photos, videos, and documents you are allowed to use. The preview does not verify credentials or process uploaded documents.',
             '4. Fees and payments: The planned registration fee is ₹99 for the first 999 teachers to register, then ₹199. Students pay no registration fee. This preview does not track promotion eligibility or collect payment. Your expected monthly fee is informational only. Chat and the online classroom open only after the demo fee for that teacher is paid. The demo fee is paid to Find My Tutor and counts towards the first monthly fee if lessons continue. The online classroom is a demo: no one else is connected and nothing is recorded. The ₹99 demo payment is simulated; no money is collected, no lesson is booked, and no refund is processed. Any refund message shown is not an active payment promise.',
-            '5. Location and privacy: Location is requested only when you tap the location button. Students can see your basic teaching details, photo, introductory video, area and city, and an approximate distance. Your mobile number and full home address are shown only to a student whose demo fee for you is paid. Your email, ID proof, documents, and exact coordinates are not shown to them.${_savesOnline ? ' Your map location is saved online only to about 1 km.' : ''} Do not put contact details in your profile, photo, or video.',
+            '5. Location and privacy: After your teaching details, a window asks for your location. You can use your city instead. Students can see your basic teaching details, photo, introductory video, area and city, and an approximate distance. Your mobile number is shown only to a student whose demo fee for you is paid. Your ID proof, documents, and exact coordinates are not shown to them.${_savesOnline ? ' Your map location is saved online only to about 1 km.' : ''} Do not put contact details in your profile, photo, or video.',
             '6. Safe conduct: Treat students respectfully, protect their personal information, and involve a parent or guardian when teaching minors.',
           ]
         : [
-            '1. Preview service: Find My Tutor is a prototype. ${_savesOnline ? 'Your name, mobile number, country, and approximate location are saved in the online database of Find My Tutor. Teachers cannot see them there.' : 'Student details are not saved to an account on a server.'} The form is saved on your device for up to 30 days so you can continue later, except your exact location. Demo chat messages are not sent to anyone and are deleted when the app closes.',
-            '2. Accurate details: Provide a name and mobile number you are authorized to use. Keep your sign-in or contact details private. A teacher’s mobile number and home address are shown to you only after your demo fee for that teacher is paid. Use them only to arrange lessons, and do not share them.',
+            '1. Preview service: Find My Tutor is a prototype. ${_savesOnline ? 'Your name, mobile number, country, approximate location, the teachers you choose, and your demo bookings are saved in the online database of Find My Tutor. Teachers cannot see them there.' : 'Student details are not saved to an account on a server.'} ${kIsWeb ? 'The form is saved on your device for up to 30 days so you can continue later, except your exact location.' : 'An unfinished form does not come back after you close the app.'} Demo chat messages are not sent to anyone and are deleted when the app closes.',
+            '2. Accurate details: Provide a name and mobile number you are authorized to use. Keep your sign-in or contact details private. A teacher’s mobile number is shown to you only after your demo fee for that teacher is paid. Use it only to arrange lessons, and do not share it.',
             '3. Location and privacy: After your mobile number is verified, a window asks for your location. You can choose your city instead. It is used to show teachers within your chosen distance, starting at 20 km; your precise coordinates are not shown to teachers.',
             '4. Teachers and lessons: Review a teacher’s profile, qualifications, teaching preferences, and expected monthly fee before choosing. The preview does not verify credentials or book lessons.',
             '5. Fees and refunds: Students pay no registration fee. Chat and the online classroom open only after the demo fee for that teacher is paid. The demo fee is paid to Find My Tutor and counts towards the first monthly fee if lessons continue. The online classroom is a demo: no one else is connected and nothing is recorded. The ₹99 demo lesson payment is simulated; no money is collected, no lesson is booked, and no refund is processed in this preview. Any refund message shown is not an active payment promise.',
@@ -2351,6 +2727,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
         _roleCard(
           icon: Icons.menu_book_outlined,
           title: 'I’m here to learn',
+          label: 'STUDENT REGISTRATION',
           description: 'For children, students, adults, and seniors.',
           role: _UserRole.student,
         ),
@@ -2358,11 +2735,45 @@ class _TutorHomePageState extends State<TutorHomePage> {
         _roleCard(
           icon: Icons.co_present_outlined,
           title: 'I’m here to teach',
+          label: 'TUTOR REGISTRATION',
           description: 'Any school subject, skill, art, or sport.',
           role: _UserRole.teacher,
         ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: _openLogin,
+          icon: const Icon(Icons.login, size: 20),
+          label: const Text(
+            'Already a user? Log in',
+            textAlign: TextAlign.center,
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _loginBlue,
+            backgroundColor: const Color(0xFFEEF4FF),
+            minimumSize: const Size(0, 52),
+            side: const BorderSide(color: _loginBlue, width: 1.5),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
       ],
     );
+  }
+
+  void _openLogin() {
+    setState(() {
+      // Logging in can change the number, so a teacher's unfinished form goes
+      // back to the page that checks it.
+      if (_role == _UserRole.teacher) _restoredStep = _FlowStep.account;
+      _wantsLogin = false;
+      _verificationError = null;
+      _step = _FlowStep.login;
+    });
   }
 
   void _chooseRole(_UserRole role) {
@@ -2375,10 +2786,10 @@ class _TutorHomePageState extends State<TutorHomePage> {
       if (_role != null) {
         // The saved details belong to the other role.
         _nameController.clear();
-        _emailController.clear();
         _phoneController.clear();
       }
       _restoredStep = null;
+      _wantsLogin = false;
       _role = role;
       _categoryFilter = '';
       _acceptedTerms = false;
@@ -2390,6 +2801,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
   Widget _roleCard({
     required IconData icon,
     required String title,
+    String? label,
     required String description,
     required _UserRole role,
   }) {
@@ -2438,6 +2850,17 @@ class _TutorHomePageState extends State<TutorHomePage> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (label != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: _green,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Text(
                       description,
@@ -2459,11 +2882,13 @@ class _TutorHomePageState extends State<TutorHomePage> {
   }
 
   Widget _buildStudentProfileStep() {
+    if (_wantsLogin) return _buildLoginForm();
     return Form(
       key: _phoneFormKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildSignUpOrLogIn(),
           _heading('Student registration'),
           TextFormField(
             controller: _nameController,
@@ -2482,13 +2907,14 @@ class _TutorHomePageState extends State<TutorHomePage> {
                 : null,
           ),
           const SizedBox(height: 22),
-          ..._buildPhoneSection(isTeacher: false),
+          ..._buildPhoneSection(
+              isTeacher: false, onSubmitted: _continueStudent),
           const SizedBox(height: 14),
           _buildTermsAcceptance(_UserRole.student),
           const SizedBox(height: 14),
           _backAndContinue(
             onBack: _backToFrontPage,
-            onContinue: _continueVerification,
+            onContinue: _continueStudent,
             continueLabel: _verificationLabel,
           ),
         ],
@@ -3303,7 +3729,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
           ),
         ],
         ...teachers.map(_teacherCard),
-        _textButton('Start a new registration', _startAgain),
       ],
     );
   }
@@ -3336,73 +3761,23 @@ class _TutorHomePageState extends State<TutorHomePage> {
     );
   }
 
-  Widget _buildLocationControl() {
-    final location = _teacherPosition;
-    final city = location is _CityPosition ? location.city : null;
-    final hasDeviceLocation = location != null && city == null;
+  /// What the location window saved, with a way to change it.
+  Widget _buildSavedLocation(Position location) {
     return Column(
-      key: _locationSectionKey,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        OutlinedButton.icon(
-          onPressed: _isFetchingLocation
-              ? null
-              : () => _captureLocation(forTeacher: true),
-          icon: _isFetchingLocation
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(
-                  hasDeviceLocation
-                      ? Icons.check_circle_outline
-                      : Icons.my_location_outlined,
-                  size: 18,
-                ),
-          label: Text(
-            _isFetchingLocation
-                ? 'Getting location...'
-                : hasDeviceLocation
-                    ? 'Refresh current location'
-                    : 'Use current location',
-          ),
-          style: _uploadButtonStyle(),
+        const SizedBox(height: 18),
+        _fieldLabel('Your home location'),
+        Text(
+          location is _CityPosition
+              ? 'Using ${location.city} as your location. Distances are approximate.'
+              : 'Location ready. Students see only your area and the distance.',
+          style: const TextStyle(color: _green, fontSize: 13, height: 1.5),
         ),
-        if (hasDeviceLocation) ...[
-          const SizedBox(height: 5),
-          const Text(
-            'Location ready. Students see only your area and the distance.',
-            style: TextStyle(color: _green, fontSize: 13, height: 1.5),
-          ),
-        ],
-        if (_locationError != null) ...[
-          const SizedBox(height: 5),
-          _inlineError(_locationError!),
-        ],
-        if (_locationHelp != null) ...[
-          const SizedBox(height: 8),
-          _buildLocationHelp(_locationHelp!),
-        ],
-        if (!hasDeviceLocation || _locationError != null) ...[
-          const SizedBox(height: 12),
-          _pickerBox(
-            key: 'city-teacher',
-            label: 'Or choose your nearest city',
-            value: city,
-            icon: Icons.search,
-            helper: 'Not in the list? Use your current location.',
-            onTap:
-                _isFetchingLocation ? null : () => _pickCity(forTeacher: true),
-          ),
-        ],
-        if (city != null) ...[
-          const SizedBox(height: 5),
-          Text(
-            'Using $city as your location. Distances are approximate.',
-            style: const TextStyle(color: _green, fontSize: 13, height: 1.5),
-          ),
-        ],
+        TextButton(
+          onPressed: () => _askForLocation(forTeacher: true),
+          child: const Text('Change location'),
+        ),
       ],
     );
   }
@@ -3425,8 +3800,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
 
   Widget _buildLocationHelp(
     LocationHelp help, {
-    String buttonLabel = 'Use current location',
-    VoidCallback? onOpenSettings,
+    required VoidCallback onOpenSettings,
   }) {
     final needsPermission = help == LocationHelp.appPermission;
     final steps = kIsWeb
@@ -3438,14 +3812,14 @@ class _TutorHomePageState extends State<TutorHomePage> {
               'Turn on location in your computer or phone settings.',
               'Make sure your browser is allowed to use it.',
             ],
-            'Come back here and tap “$buttonLabel” again. If it is still blocked, reload the page; you will need to fill in this form again.',
+            'Come back here and tap “Allow location” again. If it is still blocked, reload the page; you will need to fill in this form again.',
           ]
         : [
             if (needsPermission)
               'Open settings and allow location for Find My Tutor.'
             else
               'Open settings and turn on location.',
-            'Come back here and tap “$buttonLabel” again.',
+            'Come back here and tap “Allow location” again.',
           ];
 
     return Container(
@@ -3478,7 +3852,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
           if (!kIsWeb) ...[
             const SizedBox(height: 8),
             TextButton.icon(
-              onPressed: onOpenSettings ?? () => _openLocationSettings(help),
+              onPressed: onOpenSettings,
               icon: const Icon(Icons.settings_outlined, size: 18),
               label: const Text('Open settings'),
             ),
@@ -3982,7 +4356,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
                   _notice(
                     title: 'Private details are hidden',
                     body:
-                        'You see only basic teaching details. The mobile number and home address are shown after the ₹99 demo fee is paid. ID proof, certificates, and email are never shown.',
+                        'You see only basic teaching details. The mobile number is shown after the ₹99 demo fee is paid. ID proof, certificates, and email are never shown.',
                     icon: Icons.lock_outline,
                   ),
                   const SizedBox(height: 18),
@@ -4003,8 +4377,8 @@ class _TutorHomePageState extends State<TutorHomePage> {
                           ? 'Chat and online classroom are locked'
                           : 'Chat is locked',
                       body: teacher.usesClassroom
-                          ? 'Pay the ₹99 demo fee for this teacher to open the chat and the online classroom, and to get the mobile number and address.'
-                          : 'Pay the ₹99 demo fee for this teacher to open the chat and get the mobile number and address.',
+                          ? 'Pay the ₹99 demo fee for this teacher to open the chat and the online classroom, and to get the mobile number.'
+                          : 'Pay the ₹99 demo fee for this teacher to open the chat and get the mobile number.',
                       icon: Icons.speaker_notes_off_outlined,
                     ),
                   ],
@@ -4033,14 +4407,28 @@ class _TutorHomePageState extends State<TutorHomePage> {
           child: _primaryButton(
             'Book a demo lesson · ₹99',
             icon: Icons.arrow_forward,
-            onPressed: () => setState(() => _step = _FlowStep.demoPayment),
+            onPressed: () {
+              setState(() => _step = _FlowStep.demoPayment);
+              unawaited(_saveChosenTeacher(_selectedTeacher!));
+            },
           ),
         ),
       ),
     );
   }
 
-  /// Asks the database for the number and address. The database decides whether
+  /// Booking still works when this fails, and paying saves the choice again.
+  Future<void> _saveChosenTeacher(_TeacherProfile teacher) async {
+    final id = teacher.id;
+    if (id == null) return;
+    try {
+      await widget.profileStore?.chooseTeacher(id, _demoModeFor(teacher));
+    } on Exception catch (error) {
+      debugPrint('Saving the chosen teacher failed: ${error.runtimeType}');
+    }
+  }
+
+  /// Asks the database for the number. The database decides whether
   /// the demo fee is really paid, because an app on a phone can be changed.
   Future<void> _askForContact(_TeacherProfile teacher) async {
     final store = widget.profileStore;
@@ -4048,7 +4436,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
     if (store == null || id == null || !_checkingContacts.add(teacher)) return;
     setState(() => _failedContactChecks.remove(teacher));
     try {
-      final contact = await store.requestDemo(id);
+      final contact = await store.requestDemo(id, _demoModeFor(teacher));
       if (!mounted) return;
       if (contact == null) {
         _teacherContacts.remove(teacher);
@@ -4071,8 +4459,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
       return [
         _notice(
           title: 'Mobile number: +91 00000 00000',
-          body:
-              'This is a sample teacher, so the number is not real and there is no address.',
+          body: 'This is a sample teacher, so the number is not real.',
           icon: icon,
         ),
       ];
@@ -4087,26 +4474,15 @@ class _TutorHomePageState extends State<TutorHomePage> {
             icon: icon,
           ),
         ),
-        if (contact.address.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          SelectionArea(
-            child: _notice(
-              title: 'Home address',
-              body:
-                  '${contact.address}\nAgree a time before you go, and do not share the address.',
-              icon: Icons.home_outlined,
-            ),
-          ),
-        ],
       ];
     }
     final isChecking = _checkingContacts.contains(teacher);
     return [
       _notice(
-        title: 'Mobile number and address are still locked',
+        title: 'Mobile number is still locked',
         body: _failedContactChecks.contains(teacher)
-            ? 'They could not be checked. Check your internet connection and try again.'
-            : 'You will see them here once Find My Tutor confirms your ₹99 payment.',
+            ? 'It could not be checked. Check your internet connection and try again.'
+            : 'You will see it here once Find My Tutor confirms your ₹99 payment.',
         icon: icon,
       ),
       _textButton(
@@ -4283,7 +4659,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
       children: [
         _heading(
           'Book a demo lesson',
-          'Paying opens the chat and shows this teacher’s mobile number and address.',
+          'Paying opens the chat and shows this teacher’s mobile number.',
         ),
         _teacherCardSummary(teacher),
         const SizedBox(height: 16),
@@ -4458,9 +4834,13 @@ class _TutorHomePageState extends State<TutorHomePage> {
           _buildTeachingSection(_TeachingSection.languages, [
             _buildLanguagePicker(),
           ]),
-          _buildTeachingSection(_TeachingSection.classes, [
-            _buildClassSelector(),
-          ]),
+          _whenTeachingChanges(
+            (_) => _needsClasses
+                ? _buildTeachingSection(_TeachingSection.classes, [
+                    _buildClassSelector(),
+                  ])
+                : const SizedBox.shrink(),
+          ),
           _buildTeachingSection(_TeachingSection.places, [
             _buildTeachingPreferenceSelector(),
           ]),
@@ -4502,52 +4882,10 @@ class _TutorHomePageState extends State<TutorHomePage> {
                   value, 'Enter your qualification or training.'),
             ),
           ]),
-          _buildTeachingSection(_TeachingSection.address, [
-            _countryPicker(
-              label: 'Country or region',
-              country: _country,
-              onTap: _chooseCountry,
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _addressController,
-              minLines: 2,
-              maxLines: 4,
-              textCapitalization: TextCapitalization.words,
-              autofillHints: const [AutofillHints.fullStreetAddress],
-              inputFormatters: [LengthLimitingTextInputFormatter(300)],
-              decoration: const InputDecoration(
-                labelText: 'Full home address',
-                hintText: 'House number, street, landmark, PIN code',
-                alignLabelWithHint: true,
-                helperText: 'Shown only to students who paid your demo fee.',
-                helperMaxLines: 2,
-              ),
-              validator: _addressProblem,
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _areaController,
-              textCapitalization: TextCapitalization.words,
-              inputFormatters: [LengthLimitingTextInputFormatter(120)],
-              decoration: const InputDecoration(
-                labelText: 'Area and city',
-                hintText: 'e.g. Lashkar, Gwalior',
-                helperText:
-                    'All students see this. Do not type your house number here.',
-                helperMaxLines: 2,
-              ),
-              validator: (value) =>
-                  _publicTextProblem(value, 'Enter your area and city.'),
-            ),
-            const SizedBox(height: 18),
-            _fieldLabel('Your home location'),
-            const Text(
-              'Tap the button while you are at home, so that students get the right distance.',
-              style: TextStyle(color: _muted, fontSize: 13, height: 1.5),
-            ),
-            const SizedBox(height: 8),
-            _buildLocationControl(),
+          _buildTeachingSection(_TeachingSection.area, [
+            _buildAreaPicker(),
+            if (_teacherPosition case final location?)
+              _buildSavedLocation(location),
           ]),
           const SizedBox(height: 9),
           _backAndContinue(
@@ -4580,10 +4918,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
     return years > 70 ? 'Enter 70 years or fewer.' : null;
   }
 
-  String? _addressProblem(String? value) => (value?.trim().length ?? 0) < 10
-      ? 'Enter your full home address, with the street and PIN code.'
-      : null;
-
   bool _isSectionDone(_TeachingSection section) {
     bool isValid(TextEditingController controller) =>
         _publicTextProblem(controller.text, '') == null;
@@ -4598,15 +4932,28 @@ class _TutorHomePageState extends State<TutorHomePage> {
         _monthlyFeeProblem(_monthlyFeeController.text) == null &&
             _experienceProblem(_experienceController.text) == null &&
             isValid(_qualificationController),
-      _TeachingSection.address =>
-        _addressProblem(_addressController.text) == null &&
-            isValid(_areaController) &&
-            _teacherPosition != null,
+      _TeachingSection.area => isValid(_areaController),
     };
   }
 
+  bool get _needsClasses => teachesSchool(_subjectPreferencesController.text);
+
+  /// Classes that were chosen before the school subject was removed again do
+  /// not count.
+  String get _classesText {
+    final classes = _needsClasses
+        ? _teacherClasses
+        : classesFor(_subjectPreferencesController.text);
+    return _teachingClassOptions.where(classes.contains).join(', ');
+  }
+
+  Iterable<_TeachingSection> get _visibleSections =>
+      _TeachingSection.values.where(
+        (section) => section != _TeachingSection.classes || _needsClasses,
+      );
+
   Iterable<_TeachingSection> get _unfinishedSections =>
-      _TeachingSection.values.where((section) => !_isSectionDone(section));
+      _visibleSections.where((section) => !_isSectionDone(section));
 
   /// What is already filled in, shown while the section is closed.
   String _sectionSummary(_TeachingSection section) {
@@ -4628,8 +4975,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
                 ? '1 year'
                 : '${_experienceController.text} years',
         ].join(' · '),
-      // The full address is private, so only the public part is repeated.
-      _TeachingSection.address => _areaController.text.trim(),
+      _TeachingSection.area => _areaController.text.trim(),
     };
   }
 
@@ -4641,7 +4987,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
           _monthlyFeeController,
           _experienceController,
           _qualificationController,
-          _addressController,
           _areaController,
         ]),
         builder: (context, _) => builder(context),
@@ -4649,7 +4994,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
 
   Widget _buildTeachingProgress() {
     return _whenTeachingChanges((context) {
-      final total = _TeachingSection.values.length;
+      final total = _visibleSections.length;
       final done = total - _unfinishedSections.length;
       return Row(
         children: [
@@ -5066,7 +5411,7 @@ class _TutorHomePageState extends State<TutorHomePage> {
     setState(() => _introVideo = recordedFile);
   }
 
-  void _continueTeacherProfile() {
+  Future<void> _continueTeacherProfile() async {
     final invalidFields = _teacherFormKey.currentState!.validateGranularly();
     final preferenceProblems = [
       if (!_teachingPlaceOptions.any(_teacherPreferences.contains))
@@ -5075,27 +5420,19 @@ class _TutorHomePageState extends State<TutorHomePage> {
         'Choose how you give demo lessons: online, offline, or both.',
     ];
     final needsPreference = preferenceProblems.isNotEmpty;
-    final needsLocation = _teacherPosition == null;
-    final needsClass = _teacherClasses.isEmpty;
+    final needsClass = _needsClasses && _teacherClasses.isEmpty;
     setState(() {
       if (needsPreference) {
         _teachingPreferencesError = preferenceProblems.join('\n');
       }
-      if (needsLocation) {
-        _locationError ??=
-            'Add your home location, or choose your city, so students can find you.';
-      }
-      if (needsClass) _classesError = 'Select at least one class or level.';
+      if (needsClass) _classesError = 'Select at least one class.';
       _teachingAttempted = true;
       // Only the first part to fix opens. The others are marked.
       _openSections
         ..clear()
         ..addAll(_unfinishedSections.take(1));
     });
-    if (invalidFields.isNotEmpty ||
-        needsPreference ||
-        needsLocation ||
-        needsClass) {
+    if (invalidFields.isNotEmpty || needsPreference || needsClass) {
       final section = _sectionKeys[_openSections.firstOrNull]?.currentContext;
       bool isInSection(BuildContext? problem) {
         var isInside = false;
@@ -5110,12 +5447,13 @@ class _TutorHomePageState extends State<TutorHomePage> {
         [
           for (final field in invalidFields) field.context,
           if (needsPreference) _preferencesSectionKey.currentContext,
-          if (needsLocation) _locationSectionKey.currentContext,
           if (needsClass) _classesSectionKey.currentContext,
         ].where(isInSection).toList(),
       );
       return;
     }
+    if (_teacherPosition == null) await _askForLocation(forTeacher: true);
+    if (!mounted || _teacherPosition == null) return;
     setState(() => _step = _FlowStep.verification);
   }
 
@@ -5370,12 +5708,11 @@ class _TutorHomePageState extends State<TutorHomePage> {
       unawaited(_loadTeachers());
       return;
     }
-    final address = _addressController.text.trim();
     final record = TeacherRecord(
       area: _areaController.text.trim(),
       name: _nameController.text.trim(),
       subjects: _subjectPreferencesController.text.trim(),
-      classes: _teachingClassOptions.where(_teacherClasses.contains).join(', '),
+      classes: _classesText,
       languages: _teachingLanguageController.text.trim(),
       teachingPreferences: _teachingPreferenceOptions
           .where(_teacherPreferences.contains)
@@ -5397,8 +5734,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
           PrivateContact(
             phone: _fullPhone,
             country: _country.isoCode,
-            email: _emailController.text.trim(),
-            address: address,
           ),
         );
       });
@@ -5433,9 +5768,9 @@ class _TutorHomePageState extends State<TutorHomePage> {
       _teacherProfiles.insert(0, newProfile);
       // Without a database, these are known only in this session.
       if (store == null) {
-        _teacherContacts[newProfile] =
-            TeacherContact(phone: _fullPhone, address: address);
+        _teacherContacts[newProfile] = TeacherContact(phone: _fullPhone);
       }
+      _loggedInTeacher = null;
       _step = _FlowStep.complete;
     });
   }
@@ -5460,10 +5795,14 @@ class _TutorHomePageState extends State<TutorHomePage> {
         ),
         const SizedBox(height: 17),
         _heading(
-          'You are registered, $_firstName.',
-          _savesOnline
-              ? 'Your profile is saved. Students can see it once it is approved. Your photo, video, documents, and ID are not uploaded yet.'
-              : 'Students can find you in this preview. Nothing has been uploaded.',
+          _loggedInTeacher == null
+              ? 'You are registered, $_firstName.'
+              : 'Welcome back, $_firstName.',
+          _loggedInTeacher?.isApproved == true
+              ? 'Students can see your profile.'
+              : _savesOnline
+                  ? 'Your profile is saved. Students can see it once it is approved. Your photo, video, documents, and ID are not uploaded yet.'
+                  : 'Students can find you in this preview. Nothing has been uploaded.',
         ),
         Container(
           padding: const EdgeInsets.all(13),
@@ -5487,10 +5826,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
               ),
               _summaryRow('Area', _areaController.text.trim()),
               _summaryRow('Mobile number (after demo fee)', _fullPhone),
-              _summaryRow(
-                'Home address (after demo fee)',
-                _addressController.text.trim(),
-              ),
               _summaryRow('Registration fee', '₹99 · payment simulated'),
             ],
           ),
@@ -5522,8 +5857,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
             label: const Text('Try the online classroom'),
           ),
         ],
-        const SizedBox(height: 6),
-        _textButton('Start again', _startAgain),
       ],
     );
   }
@@ -5625,9 +5958,10 @@ class _TutorHomePageState extends State<TutorHomePage> {
   }
 
   void _startAgain() {
-    unawaited(_forgetUser());
     setState(() {
       _step = _FlowStep.role;
+      _wantsLogin = false;
+      _loggedInTeacher = null;
       _restoredStep = null;
       _role = null;
       _selectedTeacher = null;
@@ -5677,15 +6011,13 @@ class _TutorHomePageState extends State<TutorHomePage> {
       _termsAttempted = false;
       _firstName = '';
       _nameController.clear();
-      _emailController.clear();
       _teacherBioController.clear();
       _qualificationController.clear();
       _achievementsController.clear();
       _experienceController.clear();
       _phoneController.clear();
-      _addressController.clear();
       _areaController.clear();
-      _phoneCountryChoice = null;
+      _areaCity = null;
       _verifiedPhone = null;
       _verificationError = null;
       _isSendingCode = false;
@@ -5693,15 +6025,6 @@ class _TutorHomePageState extends State<TutorHomePage> {
       _subjectPreferencesController.clear();
       _teachingLanguageController.clear();
     });
-  }
-
-  /// The next person on this device must not replace the last one's profile.
-  Future<void> _forgetUser() async {
-    try {
-      await widget.profileStore?.forgetUser();
-    } on Exception catch (error) {
-      debugPrint('Signing out failed: ${error.runtimeType}');
-    }
   }
 
   Widget _heading(String title, [String? subtitle]) {
@@ -6334,7 +6657,8 @@ class _CameraRecordingPageState extends State<_CameraRecordingPage> {
   }
 }
 
-/// The name in strong capitals, on two lines of the same width.
+/// The name in strong capitals, on two lines of the same letter size and
+/// the same length.
 class _AppName extends StatelessWidget {
   const _AppName();
 
@@ -6352,18 +6676,25 @@ class _AppName extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('FIND MY', style: style),
-            Text(
-              'TUTOR',
-              style: style.copyWith(
-                color: const Color(0xFFFFD98F),
-                letterSpacing: 5,
+        child: IntrinsicWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('FIND MY', style: style),
+              // Spreads the shorter word out to the length of the line above.
+              Row(
+                key: const ValueKey('app-name-tutor'),
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (final letter in 'TUTOR'.split(''))
+                    Text(
+                      letter,
+                      style: style.copyWith(color: const Color(0xFFFFD98F)),
+                    ),
+                ],
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -6658,24 +6989,31 @@ class _GroupHeader extends StatelessWidget {
                   const SizedBox(width: 10),
                 ],
                 Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      color: _ink,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: _ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (chosenCount > 0)
+                        Text(
+                          '$chosenCount chosen',
+                          style: const TextStyle(
+                            color: _green,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                if (chosenCount > 0)
-                  Text(
-                    '$chosenCount chosen',
-                    style: const TextStyle(
-                      color: _green,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
                 const SizedBox(width: 6),
                 Icon(
                   isOpen ? Icons.expand_less : Icons.expand_more,

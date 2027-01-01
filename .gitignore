@@ -52,3 +52,6 @@ app.*.map.json
 
 # Built web app
 /website/
+
+# Built Android app
+*.apk

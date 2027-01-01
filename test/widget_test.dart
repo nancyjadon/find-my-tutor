@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tutor/chat.dart';
 import 'package:tutor/classroom.dart';
 import 'package:tutor/contact_details.dart';
+import 'package:tutor/city_areas.dart';
 import 'package:tutor/countries.dart';
 import 'package:tutor/draft_store.dart';
 import 'package:tutor/intro_video.dart';
@@ -38,7 +39,27 @@ void main() {
     expect(find.textContaining('Welcome to'), findsOneWidget);
     // The name stands beside the logo.
     expect(find.text('FIND MY'), findsOneWidget);
-    expect(find.text('TUTOR'), findsOneWidget);
+    // The big label is under the choice to learn, not the one to teach.
+    final label = tester.getTopLeft(find.text('STUDENT REGISTRATION')).dy;
+    expect(label,
+        greaterThan(tester.getTopLeft(find.text('I’m here to learn')).dy));
+    expect(
+        label, lessThan(tester.getTopLeft(find.text('I’m here to teach')).dy));
+    expect(
+      tester.getTopLeft(find.text('TUTOR REGISTRATION')).dy,
+      greaterThan(tester.getTopLeft(find.text('I’m here to teach')).dy),
+    );
+    // FIND MY and TUTOR have the same length and the same letter size.
+    final firstLine = tester.getRect(find.text('FIND MY'));
+    final tutor = find.byKey(const ValueKey('app-name-tutor'));
+    final letters = find.descendant(of: tutor, matching: find.byType(Text));
+    expect(
+      tester.widgetList<Text>(letters).map((letter) => letter.data).join(),
+      'TUTOR',
+    );
+    expect(tester.getRect(letters.first).left, closeTo(firstLine.left, 0.1));
+    expect(tester.getRect(letters.last).right, closeTo(firstLine.right, 0.1));
+    expect(tester.getSize(tutor).height, closeTo(firstLine.height, 0.1));
     expect(find.bySemanticsLabel('Find My Tutor'), findsOneWidget);
     expect(find.text('What would you like to do?'), findsOneWidget);
     await tester.ensureVisible(find.text('I’m here to learn'));
@@ -379,8 +400,8 @@ void main() {
         _field('Qualification or training'), 'Call 98765 43210');
     await tester.enterText(_field('Years of teaching experience'), '12');
     await tester.pumpAndSettle();
-    await _tapText(tester, 'Use current location');
     await _tapText(tester, 'Next');
+    expect(find.text('Allow your location?'), findsNothing);
     await _openAllSections(tester);
     expect(find.textContaining('at least one place where'), findsOneWidget);
     expect(find.textContaining('Choose how you give demo'), findsOneWidget);
@@ -393,14 +414,19 @@ void main() {
     await _tapText(tester, 'Online demo');
     expect(find.textContaining('Choose how you give demo'), findsNothing);
 
+    // Classes are asked only for school subjects.
+    await _tapFinder(tester, find.text('School subjects'));
+    await _tapFinder(tester, find.widgetWithText(FilterChip, 'Mathematics'));
+    await _tapFinder(tester, find.text('School subjects'));
+    await _openSection(tester, 'classes');
+
     // Only the first list of classes is open.
     await _tapText(tester, 'Adult learners');
-    expect(find.text('1 chosen'), findsOneWidget);
     expect(find.text('Music classes'), findsNothing);
     await _tapText(tester, 'Music, art, sports and more');
     await _tapText(tester, 'Music classes');
-    await _tapText(tester, 'Skill level');
-    await _tapText(tester, 'Beginner level');
+    expect(find.text('Skill level'), findsNothing);
+    expect(find.text('More age groups'), findsNothing);
     await _tapFinder(tester, find.text('Music'));
     await _tapFinder(tester, find.widgetWithText(FilterChip, 'Guitar'));
 
@@ -408,7 +434,7 @@ void main() {
     await _openAllSections(tester);
     expect(find.text(contactDetailsError), findsOneWidget);
     await tester.enterText(_field('Qualification or training'), 'B.Com');
-    await _enterAddress(tester);
+    await _enterArea(tester);
     await tester.pumpAndSettle();
     await _tapText(tester, 'Next');
     const missing = 'Choose at least one language you want to teach in.';
@@ -451,15 +477,16 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     await _tapText(tester, 'Next');
+    await _tapText(tester, 'Allow location');
     expect(find.text('Step 3 of 4'), findsOneWidget);
     await _addTeacherFiles(tester);
     expect(find.text('private-98765.mp4'), findsOneWidget);
     await _addIdProof(tester);
-    await _verifyPhone(tester);
+    await _tapText(tester, 'Next');
     expect(find.text('Step 4 of 4'), findsOneWidget);
     expect(find.text('Registration fee: ₹99'), findsOneWidget);
-    await _tapText(tester, 'Back to mobile number');
-    expect(find.text('Mobile number verified'), findsOneWidget);
+    await _tapText(tester, 'Back to photo, video and ID');
+    expect(_field('Mobile number'), findsNothing);
     await _tapText(tester, 'Next');
     await _tapText(tester, 'Simulate payment · ₹99');
     await _tapText(tester, 'Try the online classroom');
@@ -478,7 +505,6 @@ void main() {
       'private-98765',
       'Passport',
       '9876543210',
-      'alex@example.com',
     ]) {
       expect(find.textContaining(private), findsNothing, reason: private);
     }
@@ -493,7 +519,7 @@ void main() {
     await _fillTeacherProfile(tester);
     await _addTeacherFiles(tester);
     await _addIdProof(tester);
-    await _verifyPhone(tester);
+    await _tapText(tester, 'Next');
     await _tapText(tester, 'Simulate payment · ₹99');
 
     await _tapText(tester, 'Add more to your profile (optional)');
@@ -525,7 +551,6 @@ void main() {
       for (final secret in [
         '98765',
         '43210',
-        'alex@example.com',
         '.pdf',
         'Test Street',
       ]) {
@@ -540,7 +565,7 @@ void main() {
       'Alex Morgan',
       'Fun lessons for everyone.',
       'Guitar',
-      'Adult learners',
+      'Music classes',
       'Hindi',
       'Online classes, Big classrooms, Weekend classes, Special needs support',
       'Demo lesson: Online or offline (in person)',
@@ -573,9 +598,8 @@ void main() {
     expect(videos.calls, contains('dispose'));
     expectNoContactDetails();
     await _tapText(tester, 'Simulate payment · ₹99');
-    // Paying unlocks the mobile number and address, and nothing else.
+    // Paying unlocks the mobile number, and nothing else.
     expect(find.text('Mobile number: +91 9876543210'), findsOneWidget);
-    expect(find.textContaining('12 Test Street, 474001'), findsOneWidget);
     expect(find.textContaining('alex@example.com'), findsNothing);
     expect(find.textContaining('.pdf'), findsNothing);
   });
@@ -886,6 +910,54 @@ void main() {
     expect(typed(), 'Kite flying, Python');
   });
 
+  testWidgets('classes are asked only for school subjects', (tester) async {
+    await tester.pumpWidget(TutorApp(locationProvider: _testLocation));
+    await _registerAccount(tester);
+    final classes = find.byKey(const ValueKey('section-classes'));
+    expect(classes, findsNothing);
+    await _tapText(tester, 'Music');
+    await _tapFinder(tester, find.widgetWithText(FilterChip, 'Guitar'));
+    expect(classes, findsNothing);
+    expect(find.text('1 of 5 parts done'), findsOneWidget);
+
+    await _tapText(tester, 'School subjects');
+    final science = find.widgetWithText(FilterChip, 'Science');
+    await _tapFinder(tester, science);
+    expect(classes, findsOneWidget);
+    expect(find.text('1 of 6 parts done'), findsOneWidget);
+    await _tapText(tester, 'Next');
+    await _openSection(tester, 'classes');
+    expect(find.text('Select at least one class.'), findsOneWidget);
+
+    await _openSection(tester, 'subjects');
+    await _tapFinder(tester, science);
+    expect(classes, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('a teacher gets classes that match the subjects', () {
+    for (final subject in [
+      'Mathematics',
+      'maths',
+      'Guitar, Class 10 Science'
+    ]) {
+      expect(teachesSchool(subject), isTrue, reason: subject);
+    }
+    for (final subject in [
+      '',
+      'Guitar',
+      'Data Science',
+      'Yoga',
+      'Kite flying'
+    ]) {
+      expect(teachesSchool(subject), isFalse, reason: subject);
+    }
+    expect(
+        classesFor('Guitar, Piano, Yoga'), {'Music classes', 'Yoga classes'});
+    expect(classesFor('Kite flying'), {'Hobby and skill classes'});
+    expect(classesFor('Acting, Kathak'), {'Drama classes', 'Dance classes'});
+  });
+
   testWidgets('parts of the teaching page open one after the other',
       (tester) async {
     tester.view.physicalSize = const Size(360, 740);
@@ -895,15 +967,15 @@ void main() {
     await _registerAccount(tester);
     Iterable<String> open() => _sectionNames.where(_isSectionOpen);
     expect(open(), ['subjects']);
-    expect(find.text('0 of 6 parts done'), findsOneWidget);
-    expect(find.text('Not added yet'), findsNWidgets(5));
+    expect(find.text('0 of 5 parts done'), findsOneWidget);
+    expect(find.text('Not added yet'), findsNWidgets(4));
     expect(find.byType(FilterChip), findsNothing);
 
     await _tapText(tester, 'Music');
     await _tapFinder(tester, find.widgetWithText(FilterChip, 'Guitar'));
     await _tapText(tester, 'Continue');
     expect(open(), ['languages']);
-    expect(find.text('1 of 6 parts done'), findsOneWidget);
+    expect(find.text('1 of 5 parts done'), findsOneWidget);
     // A closed part still says what was chosen.
     expect(find.text('Guitar'), findsOneWidget);
     final header = find.byKey(const ValueKey('section-languages'));
@@ -983,6 +1055,9 @@ void main() {
     await _registerAccount(tester);
     await _openAllSections(tester);
 
+    expect(find.text('Classes you can teach'), findsNothing);
+    await tester.enterText(_field('Your subjects'), 'Maths');
+    await _openSection(tester, 'classes');
     expect(find.text('Classes you can teach'), findsOneWidget);
     expect(find.text('Monthly fee for one student'), findsOneWidget);
     expect(find.text('Home tuition'), findsOneWidget);
@@ -991,8 +1066,7 @@ void main() {
     expect(find.text('Own tuition'), findsOneWidget);
     // Less important choices wait until after registration.
     expect(find.text('Big classrooms'), findsNothing);
-    await _tapText(tester, 'Use current location');
-    expect(find.textContaining('Location ready.'), findsOneWidget);
+    expect(find.text('Use current location'), findsNothing);
 
     final classChip = find.widgetWithText(FilterChip, 'Classes 6–8');
     await tester.ensureVisible(classChip);
@@ -1018,13 +1092,12 @@ void main() {
     await _fillTeacherProfile(tester);
     expect(find.text('Choose an introductory video'), findsOneWidget);
     expect(find.text('Record a video with camera'), findsOneWidget);
-    await _tapText(tester, 'Send code');
+    await _tapText(tester, 'Next');
     for (final message in [
       'Choose one clear photo of yourself.',
       'Choose or record an introductory video to continue.',
       'Upload at least one PDF document.',
       'Choose the ID you want to use.',
-      'Enter your mobile number.',
     ]) {
       expect(find.text(message), findsOneWidget, reason: message);
     }
@@ -1171,7 +1244,7 @@ void main() {
     await _registerAccount(tester);
     await _fillTeacherProfile(tester);
     FilePicker.platform = _FakeFilePicker();
-    await _tapText(tester, 'Send code');
+    await _tapText(tester, 'Next');
     expect(find.text('Choose a photo or PDF of your ID.'), findsOneWidget);
     expect(find.text('Tick this box to continue.'), findsOneWidget);
 
@@ -1192,7 +1265,7 @@ void main() {
     await _tapText(tester, 'Choose ID photo or PDF');
     await _tapFinder(tester, find.byType(CheckboxListTile));
     await _addTeacherFiles(tester);
-    await _verifyPhone(tester);
+    await _tapText(tester, 'Next');
     expect(find.text('Pay the registration fee'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -1207,18 +1280,23 @@ void main() {
             throw const PermissionDeniedException('denied'),
       ),
     );
-    await _registerAccount(tester);
-    await _openAllSections(tester);
-    final cityField = find.byKey(const ValueKey('city-teacher'));
+    await _registerStudent(tester);
+    await _enterCode(tester);
     final search = find.byKey(const ValueKey('search-list'));
     final cities = find.descendant(
         of: find.byType(Dialog), matching: find.byType(ListTile));
 
-    await _tapFinder(tester, cityField);
+    await _tapText(tester, 'Choose my city instead');
     expect(_hasCursor(tester, search), isTrue);
     await tester.enterText(search, 'xyz');
     await tester.pumpAndSettle();
     expect(find.textContaining('No match found.'), findsOneWidget);
+
+    // Cities that start with the letters come first.
+    await tester.enterText(search, 'a');
+    await tester.pumpAndSettle();
+    final first = tester.widget<ListTile>(cities.first);
+    expect((first.title! as Text).data, startsWith('A'));
     await tester.enterText(search, 'noi');
     await tester.pumpAndSettle();
     expect(cities, findsOneWidget);
@@ -1227,41 +1305,56 @@ void main() {
     // With one city left, the keyboard's Done key chooses it.
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(
-        find.textContaining('Using Noida as your location.'), findsOneWidget);
-
-    // Cities that start with the letters come first.
-    await _tapFinder(tester, cityField);
-    await tester.enterText(search, 'a');
-    await tester.pumpAndSettle();
-    final first = tester.widget<ListTile>(cities.first);
-    expect((first.title! as Text).data, startsWith('A'));
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(
-        find.textContaining('Using Noida as your location.'), findsOneWidget);
+    expect(find.text('Allow your location?'), findsNothing);
+    expect(find.text('Teachers for you'), findsOneWidget);
   });
-  testWidgets('teachers can choose a city when location is blocked',
-      (tester) async {
+
+  testWidgets('teachers allow their location in a window', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    var blocked = true;
     await tester.pumpWidget(
       TutorApp(
-        locationProvider: () async =>
-            throw const PermissionDeniedException('denied'),
+        locationProvider: () async => blocked
+            ? throw const PermissionDeniedException('denied')
+            : await _testLocation(),
       ),
     );
     await _registerAccount(tester);
-    await _openAllSections(tester);
-    for (final finder in [
-      find.text('Use current location'),
-      find.byKey(const ValueKey('city-teacher')),
-      find.text('Agra').last,
-    ]) {
-      await tester.ensureVisible(finder);
-      await tester.pumpAndSettle();
-      await tester.tap(finder);
-      await tester.pumpAndSettle();
-    }
-    expect(find.textContaining('Using Agra as your location.'), findsOneWidget);
+    await _fillTeacherProfile(tester);
+
+    // Blocked: the window stays, explains, and offers the city they chose.
+    expect(find.text('Allow your location?'), findsOneWidget);
+    expect(find.text('How to allow location'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 4'), findsOneWidget);
+    await _tapText(tester, 'Next');
+    expect(find.text('How to allow location'), findsNothing);
+    await _tapText(tester, 'Use Gwalior instead');
+    expect(find.text('Step 3 of 4'), findsOneWidget);
+
+    // It can be changed later, and a failed change keeps the last one.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _openSection(tester, 'area');
+    expect(
+        find.textContaining('Using Gwalior as your location.'), findsOneWidget);
+    await _tapText(tester, 'Change location');
+    await _tapText(tester, 'Allow location');
+    expect(find.text('How to allow location'), findsOneWidget);
+    blocked = false;
+    await _tapText(tester, 'Allow location');
+    expect(find.text('Allow your location?'), findsNothing);
+    expect(find.textContaining('Location ready.'), findsOneWidget);
+    await _tapText(tester, 'Next');
+    expect(find.text('Allow your location?'), findsNothing);
+    expect(find.text('Step 3 of 4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('teacher form shows every problem and scrolls to the first',
@@ -1276,23 +1369,18 @@ void main() {
 
     // Only the first part to fix opens, and the others are marked.
     expect(_sectionNames.where(_isSectionOpen), ['subjects']);
-    expect(find.text('Needs your attention'), findsNWidgets(5));
+    expect(find.text('Needs your attention'), findsNWidgets(4));
     final top = tester.getTopLeft(find.byType(TextFormField).first).dy;
     expect(top, inInclusiveRange(72, 400));
     await _openAllSections(tester);
     for (final message in [
       'Enter a monthly fee greater than zero.',
       'Choose at least one place where you teach.\nChoose how you give demo lessons: online, offline, or both.',
-      'Select at least one class or level.',
       'Enter your qualification or training.',
-      'Enter your full home address, with the street and PIN code.',
-      'Enter your area and city.',
+      'Choose your city and your area.',
     ]) {
       expect(find.text(message), findsOneWidget);
     }
-    expect(
-        find.textContaining('or choose your city, so students can find you.'),
-        findsOneWidget);
   });
 
   testWidgets('next moves the cursor to the first student field to fix',
@@ -1325,14 +1413,22 @@ void main() {
     await _tapText(tester, 'I’m here to teach');
 
     await tester.enterText(_field('Your name'), 'Maya Kapoor');
-    await tester.enterText(_field('Email address'), 'maya');
-    await _tapText(tester, 'Create account');
-    expect(find.text('Enter a valid email address.'), findsOneWidget);
-    expect(_hasCursor(tester, _field('Email address')), isTrue);
-    await tester.enterText(_field('Email address'), 'maya@example.com');
+    expect(_field('Email address'), findsNothing);
+    await tester.enterText(_field('Mobile number'), '98765');
+    await _tapText(tester, 'Send code');
+    expect(find.text('Enter the 10-digit number without +91.'), findsOneWidget);
+    expect(_hasCursor(tester, _field('Mobile number')), isTrue);
     await tester.enterText(_field('Create a password'), 'secret-password');
     await _tapFinder(tester, find.byType(Checkbox).last);
-    await _tapText(tester, 'Create account');
+
+    // The number is verified here, before the next page opens.
+    await tester.enterText(_field('Mobile number'), '9876543210');
+    await _tapText(tester, 'Send code');
+    await _tapText(tester, 'Change number');
+    expect(find.text('Verify your mobile number to finish registration.'),
+        findsOneWidget);
+    expect(find.text('Create your teacher account'), findsOneWidget);
+    await _enterCode(tester);
     expect(find.text('Your teaching'), findsWidgets);
 
     await _tapText(tester, 'Next');
@@ -1346,6 +1442,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Hindi'));
     await tester.pumpAndSettle();
+    await tester.enterText(subjects, 'Guitar, Physics');
     await _openSection(tester, 'classes');
     await _tapText(tester, 'Classes 6–8');
     await _openSection(tester, 'places');
@@ -1370,8 +1467,7 @@ void main() {
         .widget<EditableText>(find.byType(EditableText).at(2))
         .obscureText;
     expect(isHidden(), isTrue);
-    await tester.tap(find.byTooltip('Show password'));
-    await tester.pumpAndSettle();
+    await _tapFinder(tester, find.byTooltip('Show password'));
     expect(isHidden(), isFalse);
 
     final label = find.text('I agree to the Teacher Terms and Conditions.');
@@ -1395,10 +1491,72 @@ void main() {
     expect(find.text('Step 3 of 4'), findsOneWidget);
     await _addTeacherFiles(tester);
     await _addIdProof(tester);
-    await _verifyPhone(tester);
+    await _tapText(tester, 'Next');
     await _tapText(tester, 'Simulate payment · ₹99');
     await _tapText(tester, 'Add more to your profile (optional)');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('teachers pick their area from the list of their city',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(TutorApp(locationProvider: _testLocation));
+    await _registerAccount(tester);
+    await _openSection(tester, 'area');
+    final cityBox = find.byKey(const ValueKey('area-city'));
+    final areaBox = find.byKey(const ValueKey('area'));
+    Finder inBox(Finder box, String text) =>
+        find.descendant(of: box, matching: find.text(text));
+
+    // The area needs a city first, so its box asks for that.
+    await _tapFinder(tester, areaBox);
+    expect(find.text('Choose your city'), findsOneWidget);
+    await _searchAndTap(tester, 'bho', 'Bhopal');
+    expect(find.text('Choose your area in Bhopal'), findsOneWidget);
+    expect(find.text('Lashkar'), findsNothing);
+    await _searchAndTap(tester, 'aler', 'Add "aler"');
+    expect(inBox(areaBox, 'Aler'), findsOneWidget);
+    expect(inBox(cityBox, 'Bhopal'), findsOneWidget);
+
+    // An area belongs to its city, so a new city needs a new area.
+    await _tapFinder(tester, cityBox);
+    await _searchAndTap(tester, 'gwal', 'Gwalior');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(inBox(cityBox, 'Gwalior'), findsOneWidget);
+    expect(inBox(areaBox, 'Aler'), findsNothing);
+    await _tapFinder(tester, areaBox);
+    await _searchAndTap(tester, 'mor', 'Morar');
+    expect(inBox(areaBox, 'Morar'), findsOneWidget);
+
+    // A town that is not in the list can be typed, and so can its area.
+    await _tapFinder(tester, cityBox);
+    await _searchAndTap(tester, 'dabra', 'Add "dabra"');
+    expect(find.textContaining('Type the name of your area'), findsOneWidget);
+    await _searchAndTap(
+        tester, 'station road, ward', 'Add "station road, ward"');
+    expect(inBox(cityBox, 'Dabra'), findsOneWidget);
+    expect(inBox(areaBox, 'Station road ward'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('every city in India has a list of areas', () {
+    final cities = defaultCountry.cities.map((city) => city.name);
+    expect(indianCitiesWithAreas.toSet(), cities.toSet());
+    for (final city in cities) {
+      final areas = areasOf('IN', city);
+      expect(areas.length, greaterThanOrEqualTo(15), reason: city);
+      expect(areas.toSet().length, areas.length, reason: city);
+      for (final area in areas) {
+        expect(area, matches(r'^[A-Z0-9][A-Za-z0-9 ]+$'), reason: city);
+        expect(hasContactDetails('$area, $city'), isFalse, reason: area);
+      }
+    }
+    final sectors = areasOf('IN', 'Chandigarh');
+    expect(sectors.indexOf('Sector 7'), lessThan(sectors.indexOf('Sector 10')));
+    expect(areasOf('NP', 'Kathmandu'), isEmpty);
   });
 
   test('country data is complete and consistent', () {
@@ -1487,29 +1645,27 @@ void main() {
     expect(find.text('Welcome back, Alex'), findsOneWidget);
   });
 
-  testWidgets('teachers abroad use local currency and cities', (tester) async {
+  testWidgets('the country of the first page sets the currency and cities',
+      (tester) async {
     await tester.pumpWidget(TutorApp(locationProvider: _testLocation));
     await _registerAccount(tester);
     await _openAllSections(tester);
-    await _chooseCountry(tester, 'Kenya');
-    expect(find.text('Kenya (+254)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('country-picker')), findsNothing);
+    expect(find.textContaining('(+91)'), findsNothing);
+    await _enterArea(tester);
+
+    // Another country drops the city and the area.
+    await _changeCountry(tester, 'Kenya');
+    await _openAllSections(tester);
+    expect(find.byKey(const ValueKey('country-picker')), findsNothing);
     expect(find.text('KES '), findsOneWidget);
-
-    await _tapFinder(tester, find.byKey(const ValueKey('city-teacher')));
+    expect(find.text('Gwalior'), findsNothing);
+    expect(find.text('Lashkar'), findsNothing);
+    await _tapFinder(tester, find.byKey(const ValueKey('area-city')));
     expect(find.text('Delhi'), findsNothing);
-    await tester.enterText(
-      find.byKey(const ValueKey('search-list')),
-      'nairo',
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Nairobi'));
-    await tester.pumpAndSettle();
-    expect(
-        find.textContaining('Using Nairobi as your location.'), findsOneWidget);
-
-    // Moving to another country drops the city.
-    await _chooseCountry(tester, 'Nepal');
-    expect(find.textContaining('Using Nairobi'), findsNothing);
+    await _searchAndTap(tester, 'nairo', 'Nairobi');
+    await _searchAndTap(tester, 'westlands', 'Add "westlands"');
+    expect(find.text('Westlands'), findsOneWidget);
   });
 
   testWidgets('a mobile number can be from another country', (tester) async {
@@ -1551,14 +1707,44 @@ void main() {
     expect(find.text('What would you like to do?'), findsOneWidget);
   });
 
+  test('closing the phone app empties the form', () async {
+    final store = _MemoryDraftStore();
+    final form = {'role': 'teacher', 'name': 'Asha'};
+    RestorationBucket session() =>
+        RestorationBucket.empty(restorationId: 'session', debugOwner: null);
+
+    // Closed by the person: the phone has nothing to give back.
+    final first = session();
+    await store.save(form);
+    expect(await loadDraftOnPhone(store, Future.value(first)), isNull);
+    expect(await store.load(), isNull);
+
+    // Closed by the phone itself: the same session comes back.
+    await store.save(form);
+    expect(await loadDraftOnPhone(store, Future.value(first)), form);
+
+    // Then closed by the person.
+    expect(await loadDraftOnPhone(store, Future.value(session())), isNull);
+    expect(await store.load(), isNull);
+
+    // A phone that never answers must not stop the app from opening.
+    await store.save(form);
+    final silent = Completer<RestorationBucket?>();
+    expect(
+      await loadDraftOnPhone(store, silent.future, wait: Duration.zero),
+      isNull,
+    );
+    expect(await store.load(), isNull);
+  });
+
   testWidgets('a teacher form comes back without the password', (tester) async {
     final store = _MemoryDraftStore();
     await tester.pumpWidget(
       TutorApp(locationProvider: _testLocation, draftStore: store),
     );
     await _registerAccount(tester);
+    await _changeCountry(tester, 'Kenya');
     await _openAllSections(tester);
-    await _chooseCountry(tester, 'Kenya');
     await _tapText(tester, 'Own tuition');
     await tester.pump(const Duration(seconds: 1));
     expect(store.draft.toString(), isNot(contains('safe-password-123')));
@@ -1567,8 +1753,8 @@ void main() {
     expect(find.text('What would you like to do?'), findsOneWidget);
     await _tapText(tester, 'I’m here to teach');
     expect(find.text('Step 2 of 4'), findsOneWidget);
-    await _openSection(tester, 'address');
-    expect(find.text('Kenya (+254)'), findsOneWidget);
+    await _openSection(tester, 'fee');
+    expect(find.text('KES '), findsOneWidget);
     await _openSection(tester, 'places');
     final chip = find.widgetWithText(FilterChip, 'Own tuition');
     expect(tester.widget<FilterChip>(chip).selected, isTrue);
@@ -1705,8 +1891,128 @@ void main() {
     expect(find.text('Some teachers could not be loaded'), findsNothing);
     expect(find.text('Saved Teacher'), findsOneWidget);
 
-    await _tapText(tester, 'Start a new registration');
-    expect(store.forgotten, 1);
+    // Logging in opens the saved account, but not with another number.
+    await _logOut(tester);
+    await _tapText(tester, 'I’m here to learn');
+    await _tapText(tester, 'Log in');
+    expect(_field('Student name'), findsNothing);
+    await _enterCode(tester, '9000000009');
+    expect(find.textContaining('No account with this number'), findsOneWidget);
+    store.canLoad = false;
+    await _enterCode(tester);
+    expect(find.textContaining('Could not log in.'), findsOneWidget);
+    store.canLoad = true;
+    await _enterCode(tester);
+    expect(find.text('Welcome back, Alex'), findsOneWidget);
+    expect(find.text('Teachers for you'), findsOneWidget);
+    expect(find.text('Allow your location?'), findsNothing);
+  });
+
+  testWidgets('the front page logs in students and teachers', (tester) async {
+    final store = _FakeProfileStore();
+    await tester.pumpWidget(
+      TutorApp(locationProvider: _testLocation, profileStore: store),
+    );
+    const login = 'Already a user? Log in';
+    await _tapText(tester, login);
+    expect(find.text('Sign up'), findsNothing);
+    expect(find.text('Never shown to teachers.'), findsNothing);
+    await _enterCode(tester);
+    expect(find.textContaining('or go back and register.'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('What would you like to do?'), findsOneWidget);
+
+    store.student = ('Alex Morgan', '+91 9876543210');
+    await _tapText(tester, login);
+    expect(find.textContaining('No account'), findsNothing);
+    await _enterCode(tester);
+    expect(find.text('Welcome back, Alex'), findsOneWidget);
+    expect(find.text('Teachers for you'), findsOneWidget);
+    await _logOut(tester);
+
+    // One number can have both kinds of account.
+    final [record] = await store.loadTeachers();
+    store.teachers.add((
+      record,
+      const PrivateContact(phone: '+91 9876543210', country: 'IN'),
+    ));
+    await _tapText(tester, login);
+    await _enterCode(tester);
+    await _tapText(tester, 'Teacher account');
+    expect(find.text('Welcome back, Saved.'), findsOneWidget);
+    await _logOut(tester);
+
+    store.student = null;
+    await _tapText(tester, login);
+    await _enterCode(tester);
+    expect(find.text('Welcome back, Saved.'), findsOneWidget);
+  });
+
+  testWidgets('log out fits at the top of a small phone', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(TutorApp(locationProvider: _testLocation));
+    expect(find.text('Log out'), findsNothing);
+    await _registerStudent(tester);
+    expect(find.text('Log out'), findsNothing);
+    await _finishStudentProfile(tester);
+    expect(tester.getBottomRight(find.text('Log out')).dy, lessThan(72));
+    await _logOut(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('looking at login keeps an unfinished form', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final store = _MemoryDraftStore();
+    await tester.pumpWidget(
+      TutorApp(locationProvider: _testLocation, draftStore: store),
+    );
+    await _registerAccount(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await _reload(tester, store);
+    await _tapText(tester, 'Already a user? Log in');
+    await tester.enterText(_field('Mobile number'), '9000000009');
+    await _tapText(tester, 'Back to front page');
+    await _tapText(tester, 'I’m here to teach');
+
+    // The number changed, so it has to be verified before going on.
+    expect(find.text('Create your teacher account'), findsOneWidget);
+    expect(find.text('Alex Morgan'), findsOneWidget);
+    expect(find.text('Mobile number verified'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('logging in needs a code and an account', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(TutorApp(locationProvider: _testLocation));
+    await _tapText(tester, 'I’m here to teach');
+    await _tapText(tester, 'Log in');
+    expect(find.text('Teacher login'), findsOneWidget);
+    expect(find.textContaining('Step '), findsNothing);
+    await _tapText(tester, 'Send code');
+    expect(find.text('Enter your mobile number.'), findsOneWidget);
+    await tester.enterText(_field('Mobile number'), '9876543210');
+    await _tapText(tester, 'Send code');
+    await _tapText(tester, 'Change number');
+    expect(find.text('Verify your mobile number to log in.'), findsOneWidget);
+    await _enterCode(tester);
+    expect(find.textContaining('No account with this number'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _tapText(tester, 'Sign up');
+    expect(find.text('Create your teacher account'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a mobile number shows only once the payment is confirmed',
@@ -1725,30 +2031,30 @@ void main() {
     await _tapFinder(tester, find.text('View profile').first);
     expect(find.text('Lashkar, Gwalior'), findsOneWidget);
     expect(find.textContaining('9000000001'), findsNothing);
-    expect(find.textContaining('Test Street'), findsNothing);
     expect(store.demos, isEmpty);
+    expect(store.choices, isEmpty);
 
     // The payment in the app is only simulated, so it unlocks nothing yet.
     await _tapText(tester, 'Book a demo lesson · ₹99');
+    expect(store.choices, [('other', 'Online demo')]);
+    expect(store.demos, isEmpty);
     await _tapText(tester, 'Simulate payment · ₹99');
     expect(store.demos, ['other']);
     expect(
-      find.text('Mobile number and address are still locked'),
+      find.text('Mobile number is still locked'),
       findsOneWidget,
     );
-    expect(find.textContaining('Test Street'), findsNothing);
     expect(find.textContaining('9000000001'), findsNothing);
 
     store.canLoad = false;
     await _tapText(tester, 'Check again');
-    expect(find.textContaining('They could not be checked.'), findsOneWidget);
+    expect(find.textContaining('It could not be checked.'), findsOneWidget);
 
     store
       ..canLoad = true
       ..isPaid = true;
     await _tapText(tester, 'Check again');
     expect(find.text(number), findsOneWidget);
-    expect(find.textContaining('12 Test Street, 474001'), findsOneWidget);
     expect(find.textContaining('still locked'), findsNothing);
   });
 
@@ -1778,7 +2084,7 @@ void main() {
     await _fillTeacherProfile(tester);
     await _addTeacherFiles(tester);
     await _addIdProof(tester);
-    await _verifyPhone(tester);
+    await _tapText(tester, 'Next');
     expect(store.teachers, isEmpty);
     await _tapText(tester, 'Simulate payment · ₹99');
 
@@ -1786,32 +2092,55 @@ void main() {
     expect(find.textContaining('once it is approved'), findsOneWidget);
     final (teacher, contact) = store.teachers.single;
     expect(teacher.subjects, 'Guitar');
+    expect(teacher.classes, 'Music classes');
     expect(teacher.monthlyFee, 5500);
     expect(teacher.toRow().toString(), isNot(contains('safe-password-123')));
-    expect(contact.email, 'alex@example.com');
-    expect(contact.address, '12 Test Street, 474001');
     expect(teacher.area, 'Lashkar, Gwalior');
     expect(contact.phone, '+91 9876543210');
+
+    await _logOut(tester);
+    await _tapText(tester, 'I’m here to teach');
+    await _tapText(tester, 'Log in');
+    await _enterCode(tester);
+    expect(find.text('Welcome back, Alex.'), findsOneWidget);
+    expect(find.text('Students can see your profile.'), findsOneWidget);
+    expect(find.text('Guitar'), findsOneWidget);
+    expect(find.textContaining(RegExp('home address', caseSensitive: false)),
+        findsNothing);
+
+    // A change keeps everything else, and has to be approved again.
+    await _tapText(tester, 'Add more to your profile (optional)');
+    await tester.enterText(_field('A little about you'), 'Fun lessons.');
+    await _tapText(tester, 'Save');
+    final (changed, sameContact) = store.teachers.last;
+    expect(changed.toRow(), {...teacher.toRow(), 'bio': 'Fun lessons.'});
+    expect(sameContact.phone, contact.phone);
+    expect(find.textContaining('once it is approved'), findsOneWidget);
   });
 }
 
 class _FakeProfileStore implements ProfileStore {
   int failures = 0;
-  int forgotten = 0;
   bool canLoad = true;
   (String, String)? student;
   final teachers = <(TeacherRecord, PrivateContact)>[];
   bool isPaid = false;
+  final choices = <(String, String)>[];
   final demos = <String>[];
 
   @override
-  Future<TeacherContact?> requestDemo(String teacherId) async {
+  Future<void> chooseTeacher(String teacherId, String demoMode) async {
+    if (!canLoad) throw Exception('offline');
+    choices.add((teacherId, demoMode));
+  }
+
+  @override
+  Future<TeacherContact?> requestDemo(String teacherId, String demoMode) async {
     if (!canLoad) throw Exception('offline');
     demos.add(teacherId);
     return isPaid
         ? const TeacherContact(
             phone: '+91 9000000001',
-            address: '12 Test Street, 474001',
           )
         : null;
   }
@@ -1864,7 +2193,24 @@ class _FakeProfileStore implements ProfileStore {
   }
 
   @override
-  Future<void> forgetUser() async => forgotten++;
+  Future<SavedTeacher?> findTeacher(String phone) async {
+    if (!canLoad) throw Exception('offline');
+    if (teachers.isEmpty || teachers.last.$2.phone != phone) return null;
+    final (profile, contact) = teachers.last;
+    return SavedTeacher(profile: profile, contact: contact, isApproved: true);
+  }
+
+  @override
+  Future<SavedStudent?> findStudent(String phone) async {
+    if (!canLoad) throw Exception('offline');
+    if (student?.$2 != phone) return null;
+    return SavedStudent(
+      name: student!.$1,
+      country: 'IN',
+      latitude: 28.61,
+      longitude: 77.21,
+    );
+  }
 }
 
 class _FakeFilePicker extends FilePicker {
@@ -2106,7 +2452,7 @@ Future<void> _registerAccount(WidgetTester tester) async {
 
   final fields = find.byType(TextFormField);
   await tester.enterText(fields.at(0), 'Alex Morgan');
-  await tester.enterText(fields.at(1), 'alex@example.com');
+  await tester.enterText(fields.at(1), '9876543210');
   await tester.enterText(fields.at(2), 'safe-password-123');
   await tester.ensureVisible(find.text('Read Teacher Terms and Conditions'));
   await tester.pumpAndSettle();
@@ -2123,10 +2469,7 @@ Future<void> _registerAccount(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byType(Checkbox).last);
   await tester.pump();
-  await tester.ensureVisible(find.text('Create account'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Create account'));
-  await tester.pumpAndSettle();
+  await _enterCode(tester);
 }
 
 Finder _field(String label) => find.widgetWithText(TextFormField, label);
@@ -2188,11 +2531,13 @@ const _sectionNames = [
   'classes',
   'places',
   'fee',
-  'address',
+  'area',
 ];
 
 Future<void> _openAllSections(WidgetTester tester) async {
   for (final name in _sectionNames) {
+    // The classes are there only for school subjects.
+    if (find.byKey(ValueKey('section-$name')).evaluate().isEmpty) continue;
     await _openSection(tester, name);
   }
 }
@@ -2207,7 +2552,6 @@ Future<void> _fillTeacherProfile(WidgetTester tester) async {
   await tester.tap(find.widgetWithText(ListTile, 'Hindi'));
   await tester.pumpAndSettle();
   for (final option in [
-    'Adult learners',
     'Online classes',
     'Offline demo',
     'Online demo',
@@ -2217,19 +2561,29 @@ Future<void> _fillTeacherProfile(WidgetTester tester) async {
   await tester.enterText(_field('Monthly fee for one student'), '5500');
   await tester.enterText(_field('Years of teaching experience'), '12');
   await tester.enterText(_field('Qualification or training'), 'B.Com');
-  await _enterAddress(tester);
-  if (find.text('Use current location').evaluate().isNotEmpty) {
-    await _tapText(tester, 'Use current location');
-  }
+  await _enterArea(tester);
   await _tapText(tester, 'Next');
+  // The window opens only while there is no location yet.
+  if (find.text('Allow your location?').evaluate().isNotEmpty) {
+    await _tapText(tester, 'Allow location');
+  }
 }
 
-Future<void> _enterAddress(WidgetTester tester) async {
-  await tester.enterText(
-    _field('Full home address'),
-    '12 Test Street, 474001',
-  );
-  await tester.enterText(_field('Area and city'), 'Lashkar, Gwalior');
+Future<void> _enterArea(WidgetTester tester) async {
+  await _tapFinder(tester, find.byKey(const ValueKey('area-city')));
+  await _searchAndTap(tester, 'gwal', 'Gwalior');
+  await _searchAndTap(tester, 'lash', 'Lashkar');
+}
+
+Future<void> _searchAndTap(
+  WidgetTester tester,
+  String letters,
+  String name,
+) async {
+  await tester.enterText(find.byKey(const ValueKey('search-list')), letters);
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(ListTile, name));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _addTeacherFiles(WidgetTester tester) async {
@@ -2243,7 +2597,7 @@ Future<void> _addTeacherFiles(WidgetTester tester) async {
   await _tapText(tester, 'Choose PDF documents');
 }
 
-/// Fills the ID part. The mobile number is on the same page.
+/// Fills the ID part.
 Future<void> _addIdProof(WidgetTester tester) async {
   FilePicker.platform = _FakeFilePicker();
   await _tapFinder(tester, find.widgetWithText(ChoiceChip, 'Passport'));
@@ -2260,14 +2614,39 @@ Future<void> _verifyPhone(WidgetTester tester) async {
   expect(find.byType(AlertDialog), findsNothing);
 }
 
-Future<void> _enterCode(WidgetTester tester) async {
-  await tester.enterText(_field('Mobile number'), '9876543210');
+Future<void> _enterCode(
+  WidgetTester tester, [
+  String number = '9876543210',
+]) async {
+  await tester.enterText(_field('Mobile number'), number);
   await _tapText(tester, 'Send code');
   await tester.enterText(
     find.byKey(const ValueKey('verification-code')),
     _shownDemoCode(tester),
   );
   await _tapText(tester, 'Verify code');
+}
+
+Future<void> _logOut(WidgetTester tester) async {
+  // A tap by mistake can be undone.
+  await _tapText(tester, 'Log out');
+  await _tapText(tester, 'Cancel');
+  expect(find.text('Log out'), findsOneWidget);
+  await _tapText(tester, 'Log out');
+  await _tapText(tester, 'Yes, log out');
+  expect(find.text('What would you like to do?'), findsOneWidget);
+  expect(find.text('Log out'), findsNothing);
+}
+
+/// Goes back to a teacher's first page, where the new number is checked again.
+Future<void> _changeCountry(WidgetTester tester, String name) async {
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+  expect(find.text('India (+91)'), findsOneWidget);
+  await _chooseCountry(tester, name);
+  expect(find.text('Mobile number verified'), findsNothing);
+  await tester.enterText(_field('Create a password'), 'safe-password-123');
+  await _enterCode(tester);
 }
 
 Future<void> _chooseCountry(WidgetTester tester, String name) async {

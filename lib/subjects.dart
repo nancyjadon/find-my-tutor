@@ -203,3 +203,43 @@ Iterable<String> _categoriesOf(String subject) {
   ];
   return names.isEmpty ? [teacherCategories.last.name] : names;
 }
+
+final _typedSchoolSubject = RegExp(
+  r'\b(math|scien|physics|chemis|biolog|account|commerce|econom|histor|'
+  r'geograph|civics|social stud|school|primary|cbse|icse|ncert)',
+  caseSensitive: false,
+);
+
+/// Whether any of a teacher's comma-separated [subjects] is taught at school.
+/// Only these teachers need to say which classes they teach.
+bool teachesSchool(String subjects) => splitSubjects(subjects).any((subject) {
+      final categories = _categoriesOf(subject);
+      // A typed subject such as "Maths" is not in any list.
+      final isTyped = categories.length == 1 &&
+          categories.single == teacherCategories.last.name;
+      return categories.contains(teacherCategories.first.name) ||
+          (isTyped && _typedSchoolSubject.hasMatch(subject));
+    });
+
+/// The classes of a teacher who does not teach school subjects, so that
+/// students can still find, for example, all music classes.
+Set<String> classesFor(String subjects) => {
+      for (final subject in splitSubjects(subjects))
+        ...switch (subject.toLowerCase()) {
+          'yoga' => const ['Yoga classes'],
+          'physical education' => const ['Physical education'],
+          'acting' => const ['Drama classes'],
+          _ => _categoriesOf(subject).map(
+              (category) => switch (category) {
+                'Languages' => 'Language classes',
+                'Music' => 'Music classes',
+                'Art & design' => 'Art and craft classes',
+                'Dance & drama' => 'Dance classes',
+                'Coding' => 'Coding classes',
+                'Physical education' => 'Sports and fitness classes',
+                'Education & exams' => 'Exam coaching',
+                _ => 'Hobby and skill classes',
+              },
+            ),
+        },
+    };

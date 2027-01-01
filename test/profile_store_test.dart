@@ -31,6 +31,13 @@ void main() {
   String part(Object value) =>
       base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
 
+  Response json(Request request, Object body) => Response(
+        jsonEncode(body),
+        200,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+
   SupabaseProfileStore storeWithFakeServer() {
     final client = SupabaseClient(
       'https://example.supabase.co',
@@ -76,7 +83,9 @@ void main() {
   setUp(() {
     requests = [];
     users = 0;
-    database = (request) => Response('', 204, request: request);
+    database = (request) => request.method == 'GET'
+        ? json(request, <Object>[])
+        : Response('', 204, request: request);
   });
 
   Iterable<Request> to(String path) =>
@@ -89,8 +98,6 @@ void main() {
       const PrivateContact(
         phone: '+91 9876543210',
         country: 'IN',
-        email: 'alex@example.com',
-        address: '12 Test Street, 474001',
       ),
     );
 
@@ -104,34 +111,36 @@ void main() {
     expect(profile['monthly_fee'], 5500);
     expect(profile['teaching_preferences'], ['Online classes', 'Online demo']);
     expect(jsonEncode(profile), isNot(contains('9876543210')));
-    expect(jsonEncode(profile), isNot(contains('alex@example.com')));
     expect(body['contact'], {
-      'email': 'alex@example.com',
       'phone': '+91 9876543210',
       'country': 'IN',
-      'address': '12 Test Street, 474001',
     });
     expect(profile['area'], 'Lashkar, Gwalior');
-    expect(jsonEncode(profile), isNot(contains('Test Street')));
   });
 
-  test('a student is saved, and another person gets a new user', () async {
+  test('a student is saved, and another number gets a new user', () async {
     final store = storeWithFakeServer();
-    Future<void> save() => store.saveStudent(
+    database = (request) => request.method == 'GET'
+        ? json(request, [
+            if (request.url.path.endsWith('/students'))
+              {'phone': '+91 9876543210'},
+          ])
+        : Response('', 204, request: request);
+    Future<void> save([String phone = '+91 9876543210']) => store.saveStudent(
           name: 'Nina',
-          contact: const PrivateContact(phone: '+91 9876543210', country: 'IN'),
+          contact: PrivateContact(phone: phone, country: 'IN'),
           latitude: 26.218287,
           longitude: 78.182831,
         );
     await save();
     await save();
     expect(users, 1);
-    await store.forgetUser();
-    await save();
+    await save('+91 9000000009');
     expect(users, 2);
 
     final rows = [
-      for (final request in to('/rest/v1/students')) jsonDecode(request.body),
+      for (final request in to('/rest/v1/students'))
+        if (request.method == 'POST') jsonDecode(request.body),
     ];
     expect(rows.map((row) => (row as Map)['id']), [
       'user-1',
@@ -146,6 +155,41 @@ void main() {
       'latitude': 26.22,
       'longitude': 78.18,
     });
+  });
+
+  test('only the account on this device can be opened again', () async {
+    final store = storeWithFakeServer();
+    // Nobody registered here, so nothing is asked and no user is made.
+    expect(await store.findTeacher('+91 9876543210'), isNull);
+    expect(await store.findStudent('+91 9876543210'), isNull);
+    expect(requests, isEmpty);
+
+    await store.saveTeacher(
+      _teacher,
+      const PrivateContact(phone: '+91 9876543210', country: 'IN'),
+    );
+    expect(await store.findTeacher('+91 9000000009'), isNull);
+    final query = to('/rest/v1/teacher_contacts').last.url.queryParameters;
+    expect(query['id'], 'eq.user-1');
+    expect(query['phone'], 'eq.+91 9000000009');
+
+    database = (request) => json(
+          request,
+          request.url.path.endsWith('/teachers')
+              ? {..._teacher.toRow(), 'id': 'user-1', 'status': 'approved'}
+              : [
+                  {
+                    'id': 'user-1',
+                    'phone': '+91 9876543210',
+                    'country': 'IN',
+                    'address': '12 Test Street, 474001',
+                  },
+                ],
+        );
+    final saved = await store.findTeacher('+91 9876543210');
+    expect(saved?.profile.id, 'user-1');
+    expect(saved?.contact.phone, '+91 9876543210');
+    expect(saved?.isApproved, isTrue);
   });
 
   test('a user deleted in Supabase is replaced once', () async {
@@ -196,13 +240,21 @@ void main() {
           request: request,
         );
     final store = storeWithFakeServer();
-    expect(await store.requestDemo('teacher-1'), isNull);
+    await store.chooseTeacher('teacher-1', 'Online demo');
+    final choice = to('/rest/v1/rpc/choose_demo_teacher').single;
+    expect(
+      jsonDecode(choice.body),
+      {'teacher': 'teacher-1', 'mode': 'Online demo'},
+    );
+    expect(await store.requestDemo('teacher-1', 'Online demo'), isNull);
     phone = '{"phone":"+91 9000000001","address":"12 Test Street"}';
-    final contact = await store.requestDemo('teacher-1');
+    final contact = await store.requestDemo('teacher-1', 'Online demo');
     expect(contact?.phone, '+91 9000000001');
-    expect(contact?.address, '12 Test Street');
     final request = to('/rest/v1/rpc/request_demo_contact').last;
-    expect(jsonDecode(request.body), {'teacher': 'teacher-1'});
+    expect(
+      jsonDecode(request.body),
+      {'teacher': 'teacher-1', 'mode': 'Online demo'},
+    );
 
     expect(await store.loadPaidDemos(), {'teacher-1'});
     final query = to('/rest/v1/demo_payments').single.url.queryParameters;
