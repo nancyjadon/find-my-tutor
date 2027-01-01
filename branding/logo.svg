@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img">
+  <title>Find My Tutor</title>
+  <rect width="100" height="100" rx="24" fill="#E58C5B"/>
+  <path d="M50 93C50 93 16 62 16 41A34 34 0 0 1 84 41C84 62 50 93 50 93Z" fill="#FFFEFA"/>
+  <circle cx="50" cy="27" r="10" fill="#315D4C"/>
+  <path d="M50 47C43 41 34 40 27 42V62C34 60 43 61 50 67C57 61 66 60 73 62V42C66 40 57 41 50 47Z" fill="#315D4C"/>
+  <path d="M48.5 44H51.5V69H48.5Z" fill="#FFFEFA"/>
+</svg>
